@@ -24,7 +24,9 @@ const LEN = 5;
 const BASE_GUESSES = 6;
 const K_STATE = 'daily_word_v1';
 const K_STREAK = 'daily_word_streak_v1';
-const PLAY_URL = 'https://play.google.com/store/apps/details?id=com.gospelar.app';
+// Store-neutral: the same link works for iPhone and Android friends (Apple
+// rejects apps that point iOS users at Google Play).
+const SHARE_URL = 'https://gospelar.com';
 const ROWS = ['QWERTYUIOP', 'ASDFGHJKL', '*ZXCVBNM<'];
 const COL = { correct: '#10B981', present: '#F59E0B', absent: '#6B7280' };
 
@@ -142,7 +144,7 @@ export default function DailyWordScreen({ navigation }) {
   const share = () => {
     const grid = guesses.map((g) => scoreGuess(g, word).map((r) => (r === 'correct' ? '🟩' : r === 'present' ? '🟨' : '⬛')).join('')).join('\n');
     const head = T('dw_share_text', { n: day + 1, a: status === 'won' ? guesses.length : 'X', b: BASE_GUESSES });
-    Share.share({ message: `${head}\n\n${grid}\n\n${T('dw_get')} ${PLAY_URL}` }).catch(() => {});
+    Share.share({ message: `${head}\n\n${grid}\n\n${T('dw_get')} ${SHARE_URL}` }).catch(() => {});
   };
 
   const leave = async () => {
