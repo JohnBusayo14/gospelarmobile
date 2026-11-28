@@ -16,6 +16,7 @@ import { AppState } from 'react-native';
 import { SUBSCRIPTIONS_ENABLED, PREMIUM_ENABLED } from '../config/features';
 import { PRIMARY_API } from '../services/apiFailover';
 import { setAdFree } from '../services/ads';
+import { getCachedAppConfig, fetchAppConfig } from '../services/appConfig';
 
 // Configurable via EXPO_PUBLIC_API_BASE_URL. Defaults to api.gospelar.com;
 // services/apiFailover.js falls back to api2.gospelar.com automatically.
@@ -53,6 +54,7 @@ const SubscriptionContext = createContext({
   // 'all') — used by SubscriptionGuard so a Victory-Month-only buyer can't
   // walk into the SS flow.
   hasSundaySchool:     false,
+  sundaySchoolPaywall: false,
   isLoading:           true,
   hasChecked:          false,
   serverError:         false,
@@ -94,6 +96,24 @@ export const SubscriptionProvider = ({ children }) => {
   // category gates Sunday-School age groups, books gates whole library entries.
   const [subscribedBooks,     setSubscribedBooks]     = useState([]);
   const lastCheckedEmail = useRef(null);
+
+  // ── Backend switch: Sunday School as a Premium book ───────────────────────
+  // GET /api/app-config → { sunday_school_premium }. Admins flip it from the
+  // dashboard; the last value is cached so it holds offline. Re-read whenever
+  // the app comes back to the foreground.
+  const [ssPremiumSwitch, setSsPremiumSwitch] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    const apply = (cfg) => { if (alive && cfg) setSsPremiumSwitch(cfg.sunday_school_premium === true); };
+    getCachedAppConfig().then(apply).finally(() => fetchAppConfig().then(apply));
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'active') fetchAppConfig().then(apply);
+    });
+    return () => { alive = false; sub?.remove?.(); };
+  }, []);
+  // Sunday School is paywalled when the legacy build flag is on, or when the
+  // backend switch makes it Premium.
+  const sundaySchoolPaywall = SUBSCRIPTIONS_ENABLED || (PREMIUM_ENABLED && ssPremiumSwitch);
 
   // ── Fetch admin-configured plan pricing ────────────────────────────────────
   const refreshPlans = useCallback(async () => {
@@ -484,7 +504,7 @@ export const SubscriptionProvider = ({ children }) => {
   // ended up with subscribed_category='adult' because of a DB column default,
   // so we double-gate on plan_type here.
   const canAccessCategory = (categoryId) => {
-    if (!SUBSCRIPTIONS_ENABLED) return true;
+    if (!sundaySchoolPaywall) return true;
     if (!isSubscribed) return false;
     if (!isSundaySchoolPlan(planType)) return false;
     if (planType === 'all' || subscribedCategory === 'all') return true;
@@ -494,7 +514,7 @@ export const SubscriptionProvider = ({ children }) => {
   // Derived: true iff the user holds a Sunday-School plan that's currently
   // active. SubscriptionGuard reads this to decide whether to let the user
   // into HomeScreen / Lessons / Devotional, etc.
-  const hasSundaySchool = !SUBSCRIPTIONS_ENABLED || (isSubscribed && isSundaySchoolPlan(planType));
+  const hasSundaySchool = !sundaySchoolPaywall || (isSubscribed && isSundaySchoolPlan(planType));
 
   // ── Synchronous per-book access check ─────────────────────────────────────
   // Empty/undefined bookId → true (caller didn't specify a book; nothing to gate).
@@ -526,6 +546,8 @@ export const SubscriptionProvider = ({ children }) => {
   return (
     <SubscriptionContext.Provider value={{
       subscriptionsEnabled: SUBSCRIPTIONS_ENABLED,
+      // True while Sunday School needs a plan (legacy flag or backend switch).
+      sundaySchoolPaywall,
       premiumEnabled:       PREMIUM_ENABLED,
       isPremium,
       isSubscribed,

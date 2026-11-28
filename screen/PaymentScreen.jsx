@@ -319,7 +319,7 @@ export default function PaymentScreen({ navigation, route }) {
   const { fade, translateY } = useScreenEntry();
   const {
     verifyPayment, plans, email: accountEmail, expiryDate,
-    isSubscribed, isTrial, planType, refreshPlans, recheck,
+    isSubscribed, isTrial, planType, refreshPlans, recheck, sundaySchoolPaywall,
   } = useSubscription();
 
   // Show the price the server will actually charge (the admin may have
@@ -741,6 +741,10 @@ export default function PaymentScreen({ navigation, route }) {
   const usingTransfer     = transferAvailable && method === 'transfer';
 
   const benefits = [
+    // Only while the backend makes Sunday School Premium (sunday_school_premium).
+    ...(sundaySchoolPaywall
+      ? [{ Icon: ICONS.Book, text: t('premium_benefit_ss', 'Sunday School Manual — every age group') }]
+      : []),
     { Icon: ICONS.EyeOff, text: t('premium_benefit_ads', 'No ads anywhere in the app') },
     { Icon: ICONS.Book,   text: t('premium_benefit_victory', 'Victory Month Prayer — all 31 days') },
     { Icon: ICONS.Star,   text: t('premium_benefit_books', 'Every premium book we add') },

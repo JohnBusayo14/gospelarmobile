@@ -125,8 +125,8 @@ global.__gofamintForceLogout = () => {
   }, 500); 
 };
 
-const Guarded = ({ Component, navigation, route }) => (
-  <SubscriptionGuard navigation={navigation}>
+const Guarded = ({ Component, navigation, route, scope }) => (
+  <SubscriptionGuard navigation={navigation} scope={scope}>
     <Component navigation={navigation} route={route} />
   </SubscriptionGuard>
 );
@@ -425,15 +425,15 @@ function AppNavigator() {
       {/* Profile & progress — guarded */}
       <Stack.Screen
         name="Profile"
-        children={(props) => <Guarded Component={ProfileScreen} {...props} />}
+        children={(props) => <Guarded Component={ProfileScreen} scope="account" {...props} />}
       />
       <Stack.Screen
         name="Progress"
-        children={(props) => <Guarded Component={ProgressScreen} {...props} />}
+        children={(props) => <Guarded Component={ProgressScreen} scope="account" {...props} />}
       />
       <Stack.Screen
         name="Stats"
-        children={(props) => <Guarded Component={StatsScreen} {...props} />}
+        children={(props) => <Guarded Component={StatsScreen} scope="account" {...props} />}
       />
 
       {/* Account management — accessible after login, no sub guard needed */}

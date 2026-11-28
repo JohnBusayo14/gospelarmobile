@@ -24,7 +24,7 @@ import AsyncStorage      from '@react-native-async-storage/async-storage';
 import { useTheme }      from '../context/ThemeContext';
 import { useLanguage }   from '../context/LanguageContext';
 import { useSubscription } from '../context/SubscriptionContext';
-import { SUBSCRIPTIONS_ENABLED, PREMIUM_ENABLED } from '../config/features';
+import { PREMIUM_ENABLED } from '../config/features';
 import { getTokens, PALETTE } from '../theme/tokens';
 import { useScreenEntry, useStaggerEntry } from '../hooks/useFluidAnim';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -89,7 +89,7 @@ const BLUE_LIGHT = '#EFF6FF';
 // tested independently of the React tree if we ever want to.
 //   returns { state: 'subscribed' | 'locked' | 'coming_soon' | 'open',
 //             pillTxt, pillBg, pillFg, showLock }
-function resolveCardState(book, canAccessBook, t) {
+function resolveCardState(book, canAccessBook, t, ss) {
   if (book.available === false) {
     return {
       state: 'coming_soon',
@@ -98,6 +98,12 @@ function resolveCardState(book, canAccessBook, t) {
       pillFg:  '#fff',
       showLock: false,
     };
+  }
+  // Sunday School made Premium from the backend (sunday_school_premium).
+  if (book.route === 'HomeScreen' && ss?.paywall) {
+    return ss.has
+      ? { state: 'subscribed', pillTxt: t('lib_unlocked', 'Unlocked'), pillBg: '#10B981', pillFg: '#fff', showLock: false }
+      : { state: 'locked', pillTxt: t('lib_premium', 'Premium'), pillBg: book.accent, pillFg: '#fff', showLock: true };
   }
   if (book.requiresSubscription && PREMIUM_ENABLED) {
     if (canAccessBook(book.id)) {
@@ -171,7 +177,7 @@ const TrialCountdownBanner = ({ daysRemaining, onSubscribe, t }) => {
 };
 
 // ── Featured hero card (full width, 2:1 ratio) ────────────────────────────────
-const FeaturedCard = ({ book, onPress, t }) => {
+const FeaturedCard = ({ book, onPress, t, locked }) => {
   const { fade, translateY } = useStaggerEntry(0);
   if (!book) return null;
 
@@ -180,7 +186,9 @@ const FeaturedCard = ({ book, onPress, t }) => {
   const Inner = () => (
     <View style={s.featuredInner}>
       <View style={s.featuredBadge}>
-        <Text style={s.featuredBadgeTxt}>{t('lib_featured', 'FEATURED')}</Text>
+        <Text style={s.featuredBadgeTxt}>
+          {locked ? `🔒 ${String(t('lib_premium', 'Premium')).toUpperCase()}` : t('lib_featured', 'FEATURED')}
+        </Text>
       </View>
       <View>
         <Text style={s.featuredTitle} numberOfLines={2}>{book.title}</Text>
@@ -215,9 +223,9 @@ const FeaturedCard = ({ book, onPress, t }) => {
 };
 
 // ── Grid card ─────────────────────────────────────────────────────────────────
-const BookCard = ({ book, index, onPress, tk, isDark, t, canAccessBook }) => {
+const BookCard = ({ book, index, onPress, tk, isDark, t, canAccessBook, ss }) => {
   const { fade, translateY } = useStaggerEntry(index + 1);
-  const cardState = resolveCardState(book, canAccessBook, t);
+  const cardState = resolveCardState(book, canAccessBook, t, ss);
   const dim       = cardState.state === 'coming_soon';
 
   return (
@@ -282,7 +290,8 @@ const BookCard = ({ book, index, onPress, tk, isDark, t, canAccessBook }) => {
 export default function LibraryScreen({ navigation, route }) {
   const { isDark } = useTheme();
   const { t }      = useLanguage();
-  const { canAccessBook, isSubscribed, isTrial, daysRemaining } = useSubscription();
+  const { canAccessBook, isSubscribed, isTrial, daysRemaining, sundaySchoolPaywall, hasSundaySchool } = useSubscription();
+  const ss = { paywall: !!sundaySchoolPaywall, has: !!hasSundaySchool };
   const unreadCount = useUnreadCount();
   const tk = useMemo(() => getTokens(isDark), [isDark]);
   const { fade, translateY } = useScreenEntry();
@@ -354,7 +363,7 @@ export default function LibraryScreen({ navigation, route }) {
     // user has no general subscription yet, route them straight to the
     // Subscribe page (with a back arrow) instead of bouncing through the
     // HomeScreen + SubscriptionGuard ping-pong.
-    if (SUBSCRIPTIONS_ENABLED && book.route === 'HomeScreen' && !isSubscribed) {
+    if (sundaySchoolPaywall && book.route === 'HomeScreen' && !hasSundaySchool) {
       navigation.navigate('PaymentScreen', { fromLibrary: true });
       return;
     }
@@ -504,7 +513,12 @@ export default function LibraryScreen({ navigation, route }) {
         </View>
 
         {/* FEATURED */}
-        <FeaturedCard book={featured} onPress={handleOpen} t={t} />
+        <FeaturedCard
+          book={featured}
+          onPress={handleOpen}
+          t={t}
+          locked={!!featured && resolveCardState(featured, canAccessBook, t, ss).state === 'locked'}
+        />
 
         {/* AD — between the featured book and the grid */}
         <AdSlot dark={isDark} />
@@ -533,6 +547,7 @@ export default function LibraryScreen({ navigation, route }) {
               isDark={isDark}
               t={t}
               canAccessBook={canAccessBook}
+              ss={ss}
             />
           ))}
         </View>

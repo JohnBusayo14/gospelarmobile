@@ -423,11 +423,18 @@ const oc = StyleSheet.create({
 // ─────────────────────────────────────────────────────────────────────────────
 // MAIN EXPORT — SubscriptionGuard
 // ─────────────────────────────────────────────────────────────────────────────
-export default function SubscriptionGuard({ children, navigation }) {
+// scope='sunday_school' (default) — the Sunday-School flow: paywalled while
+//   the context says so (legacy build flag, or the backend's
+//   sunday_school_premium switch).
+// scope='account' — Profile / Progress / Stats: only the legacy build flag
+//   gates them, so a free user can still reach their account when Sunday
+//   School is Premium.
+export default function SubscriptionGuard({ children, navigation, scope = 'sunday_school' }) {
   const {
     isSubscribed, hasSundaySchool, isLoading, hasChecked, serverError,
-    email, recheck, daysRemaining = null, plans,
+    email, recheck, daysRemaining = null, plans, sundaySchoolPaywall,
   } = useSubscription();
+  const PAYWALL_ON = scope === 'account' ? SUBSCRIPTIONS_ENABLED : !!sundaySchoolPaywall;
 
   // This guard wraps the Sunday-School flow (HomeScreen, Lessons, Devotional,
   // etc.). Access requires an actual Sunday-School plan ('single' / 'all') —
@@ -437,7 +444,7 @@ export default function SubscriptionGuard({ children, navigation }) {
 
   const { isDark } = useTheme();
   const { t }      = useLanguage();
-  useEffect(() => { if (SUBSCRIPTIONS_ENABLED && !hasChecked) recheck(); }, [hasChecked]);
+  useEffect(() => { if (PAYWALL_ON && !hasChecked) recheck(); }, [PAYWALL_ON, hasChecked]);
 
   // When the guard determines the user doesn't have a Sunday-School plan,
   // send them straight to PaymentScreen. We use `replace` so the gated screen
@@ -445,13 +452,13 @@ export default function SubscriptionGuard({ children, navigation }) {
   // returns the user to the gated screen, the guard fires again, and they
   // ping-pong. PaymentScreen's own back arrow now navigates to Library.
   useEffect(() => {
-    if (SUBSCRIPTIONS_ENABLED && hasChecked && !isLoading && !hasAccess && !serverError) {
+    if (PAYWALL_ON && hasChecked && !isLoading && !hasAccess && !serverError) {
       (navigation?.replace || navigation?.navigate)?.call(navigation, 'PaymentScreen');
     }
-  }, [hasChecked, isLoading, hasAccess, serverError, navigation]);
+  }, [PAYWALL_ON, hasChecked, isLoading, hasAccess, serverError, navigation]);
 
   // Paywall switched off — let everyone straight in, no status check wait.
-  if (!SUBSCRIPTIONS_ENABLED) return children;
+  if (!PAYWALL_ON) return children;
 
   // ── Loading ──────────────────────────────────────────────────────────────
   if (!hasChecked || (isLoading && !hasAccess)) {
