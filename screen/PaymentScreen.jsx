@@ -338,6 +338,9 @@ export default function PaymentScreen({ navigation, route }) {
 
   // ── Payment method: card (Paystack, instant) or direct bank transfer ─────
   const [method, setMethod]         = useState('card');
+  // The server can switch card checkout off (e.g. while Paystack is not
+  // live yet) — then bank transfer is the only way to pay.
+  const [cardEnabled, setCardEnabled] = useState(true);
   const [btInfo, setBtInfo]         = useState(null);   // { enabled, bank_name, account_number, account_name, amount_kobo }
   const [btReq, setBtReq]           = useState(null);   // { code, status, amount_kobo, sender_name, note, … }
   const [btBank, setBtBank]         = useState(null);
@@ -514,7 +517,9 @@ export default function PaymentScreen({ navigation, route }) {
   useEffect(() => {
     let alive = true;
     fetchJson('/api/payments/bank-transfer/info').then(({ ok, data }) => {
-      if (alive && ok && data.enabled) setBtInfo(data);
+      if (!alive || !ok) return;
+      setCardEnabled(data.card_enabled !== false);   // older servers don't send it
+      if (data.enabled) setBtInfo(data);
     });
     if (accountEmail) {
       fetchJson(`/api/payments/bank-transfer/status/${encodeURIComponent(accountEmail)}`).then(({ ok, data }) => {
@@ -738,7 +743,8 @@ export default function PaymentScreen({ navigation, route }) {
     ['pending', 'failed', 'transfer', 'transfer_review'].includes(phase) ? backToCheckout :
     null;
   const transferAvailable = !!btInfo?.enabled;
-  const usingTransfer     = transferAvailable && method === 'transfer';
+  const usingTransfer     = transferAvailable && (method === 'transfer' || !cardEnabled);
+  const noPaymentMethod   = !cardEnabled && !transferAvailable;
 
   const benefits = [
     { Icon: ICONS.EyeOff, text: t('premium_benefit_ads', 'No ads anywhere in the app') },
@@ -845,8 +851,8 @@ export default function PaymentScreen({ navigation, route }) {
               </>
             )}
 
-            {/* ── Pay with (only when direct transfer is switched on) ──── */}
-            {transferAvailable && (
+            {/* ── Pay with (only when both card and transfer are on) ───── */}
+            {transferAvailable && cardEnabled && (
               <>
                 <Text style={[st.sectionTitle, { color: tk.textSec }]}>{t('pay_section_method', 'Pay with')}</Text>
                 {[
@@ -917,6 +923,14 @@ export default function PaymentScreen({ navigation, route }) {
                 disabled={btBusy}
                 label={btBusy ? t('pay_checking', 'Checking…') : t('bt_get_details', 'Get bank details')}
                 onPress={startTransfer}
+              />
+            ) : noPaymentMethod ? (
+              <PrimaryButton
+                icon={ICONS.Lock}
+                color={PURPLE}
+                disabled
+                label={t('pay_unavailable', 'Payments unavailable right now')}
+                onPress={() => {}}
               />
             ) : (
               <PrimaryButton
@@ -1024,7 +1038,9 @@ export default function PaymentScreen({ navigation, route }) {
               label={btBusy ? t('pay_checking', 'Checking…') : t('bt_done_btn', "I've made the transfer")}
               onPress={submitTransfer}
             />
-            <LinkButton label={t('bt_pay_card_instead', 'Pay with card instead')} onPress={payWithCardInstead} tk={tk} />
+            {cardEnabled && (
+              <LinkButton label={t('bt_pay_card_instead', 'Pay with card instead')} onPress={payWithCardInstead} tk={tk} />
+            )}
           </View>
         </KeyboardAvoidingView>
       )}
@@ -1036,8 +1052,14 @@ export default function PaymentScreen({ navigation, route }) {
             body={(btReq.note ? `${btReq.note}\n\n` : '')
               + t('bt_rejected_body', "If you did send the money, reply to the email we sent you with your transfer receipt and we'll sort it out.")}
           >
-            <PrimaryButton label={t('bt_pay_card_instead', 'Pay with card instead')} icon={ICONS.CreditCard} onPress={payWithCardInstead} />
-            <LinkButton label={t('bt_try_again', 'Start a new transfer')} onPress={() => { setMethod('transfer'); setBtReq(null); setPhase('checkout'); }} tk={tk} />
+            {cardEnabled ? (
+              <>
+                <PrimaryButton label={t('bt_pay_card_instead', 'Pay with card instead')} icon={ICONS.CreditCard} onPress={payWithCardInstead} />
+                <LinkButton label={t('bt_try_again', 'Start a new transfer')} onPress={() => { setMethod('transfer'); setBtReq(null); setPhase('checkout'); }} tk={tk} />
+              </>
+            ) : (
+              <PrimaryButton label={t('bt_try_again', 'Start a new transfer')} icon={ICONS.Landmark} onPress={() => { setMethod('transfer'); setBtReq(null); setPhase('checkout'); }} />
+            )}
           </StatusView>
         ) : (
           <StatusView tone="amber" icon={ICONS.Clock} tk={tk}
@@ -1065,7 +1087,9 @@ export default function PaymentScreen({ navigation, route }) {
             />
             <View style={{ height: 10 }} />
             <SecondaryButton label={t('bt_view_details', 'View transfer details')} icon={ICONS.Landmark} onPress={() => setPhase('transfer')} tk={tk} />
-            <LinkButton label={t('bt_pay_card_instead', 'Pay with card instead')} onPress={payWithCardInstead} tk={tk} />
+            {cardEnabled && (
+              <LinkButton label={t('bt_pay_card_instead', 'Pay with card instead')} onPress={payWithCardInstead} tk={tk} />
+            )}
           </StatusView>
         )
       )}
