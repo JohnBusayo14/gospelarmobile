@@ -429,10 +429,10 @@ const oc = StyleSheet.create({
 // scope='account' — Profile / Progress / Stats: only the legacy build flag
 //   gates them, so a free user can still reach their account when Sunday
 //   School is Premium.
-export default function SubscriptionGuard({ children, navigation, scope = 'sunday_school' }) {
+export default function SubscriptionGuard({ children, navigation, route, scope = 'sunday_school' }) {
   const {
     isSubscribed, hasSundaySchool, isLoading, hasChecked, serverError,
-    email, recheck, daysRemaining = null, plans, sundaySchoolPaywall,
+    email, recheck, daysRemaining = null, plans, sundaySchoolPaywall, canAccessCategory,
   } = useSubscription();
   const PAYWALL_ON = scope === 'account' ? SUBSCRIPTIONS_ENABLED : !!sundaySchoolPaywall;
 
@@ -440,7 +440,15 @@ export default function SubscriptionGuard({ children, navigation, scope = 'sunda
   // etc.). Access requires an actual Sunday-School plan ('single' / 'all') —
   // a per-book purchase (Victory Month etc.) does NOT count. Book-only users
   // get bounced to the PaymentScreen just like an unsubscribed user.
-  const hasAccess = hasSundaySchool;
+  //
+  // Sunday School is bought one age group at a time: when the screen was
+  // opened for a specific age group (route param `category`), that group
+  // must be unlocked; otherwise any unlocked group will do.
+  const rawCat = route?.params?.category;
+  const categoryId = typeof rawCat === 'string' ? rawCat : rawCat?.id || null;
+  const hasAccess = scope === 'sunday_school' && categoryId && sundaySchoolPaywall
+    ? canAccessCategory(categoryId)
+    : hasSundaySchool;
 
   const { isDark } = useTheme();
   const { t }      = useLanguage();
@@ -453,9 +461,14 @@ export default function SubscriptionGuard({ children, navigation, scope = 'sunda
   // ping-pong. PaymentScreen's own back arrow now navigates to Library.
   useEffect(() => {
     if (PAYWALL_ON && hasChecked && !isLoading && !hasAccess && !serverError) {
-      (navigation?.replace || navigation?.navigate)?.call(navigation, 'PaymentScreen');
+      (navigation?.replace || navigation?.navigate)?.call(
+        navigation, 'PaymentScreen',
+        scope === 'sunday_school'
+          ? { ssCategory: categoryId || true, returnTo: route?.name ? { name: route.name, params: route.params } : null }
+          : undefined,
+      );
     }
-  }, [PAYWALL_ON, hasChecked, isLoading, hasAccess, serverError, navigation]);
+  }, [PAYWALL_ON, hasChecked, isLoading, hasAccess, serverError, navigation, scope, categoryId, route]);
 
   // Paywall switched off — let everyone straight in, no status check wait.
   if (!PAYWALL_ON) return children;

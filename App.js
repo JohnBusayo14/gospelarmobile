@@ -126,7 +126,7 @@ global.__gofamintForceLogout = () => {
 };
 
 const Guarded = ({ Component, navigation, route, scope }) => (
-  <SubscriptionGuard navigation={navigation} scope={scope}>
+  <SubscriptionGuard navigation={navigation} route={route} scope={scope}>
     <Component navigation={navigation} route={route} />
   </SubscriptionGuard>
 );
@@ -237,10 +237,10 @@ function AppNavigator() {
       <Stack.Screen name="Bible" component={BibleScreen} />
 
       {/* Core content — subscription guarded */}
-      <Stack.Screen
-        name="HomeScreen"
-        children={(props) => <Guarded Component={HomeScreen} {...props} />}
-      />
+      {/* Sunday School home is open to everyone: its age-group cards show
+          which groups are locked and lead to buying one. The screens below
+          check the age group they were opened for. */}
+      <Stack.Screen name="HomeScreen" component={HomeScreen} />
       <Stack.Screen
         name="SecondPage"
         children={(props) => <Guarded Component={CombinedUnitsPage} {...props} />}

@@ -61,6 +61,16 @@ const PENDING_TTL_MS  = 6 * 60 * 60 * 1000;   // bank transfers can take a while
 const INIT_TIMEOUT_MS = 45_000;
 const EMAIL_RE        = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DEFAULT_PREMIUM = { price_kobo: 100000, days: 300 };
+// Sunday School is sold one age group at a time (backend plan 'single' +
+// the age group). Opened with route param ssCategory (an age group id, or
+// true to let the user pick).
+const DEFAULT_SS = { price_kobo: 50000, days: 300 };
+const SS_GROUPS = [
+  { id: 'adult',        label: 'Adult',        ageRange: 'Ages 26+',   emoji: '🧑‍🦳' },
+  { id: 'youth',        label: 'Youth',        ageRange: 'Ages 18–25', emoji: '🧑' },
+  { id: 'intermediate', label: 'Intermediate', ageRange: 'Ages 12–17', emoji: '🧒' },
+  { id: 'children',     label: 'Children',     ageRange: 'Ages 4–11',  emoji: '👧' },
+];
 const PROVIDER        = { id: 'paystack', label: 'Paystack', methods: 'Card · Bank transfer · USSD' };
 
 const BROWSER_OPTS = {
@@ -280,9 +290,15 @@ const ReceiptView = ({ tx, expiryDate, onDone, tk, t, bottomInset }) => {
         <Animated.View style={[st.receipt, { backgroundColor: tk.surface, borderColor: tk.border, opacity: fade, transform: [{ scale }] }]}>
           <View style={{ alignItems: 'center', paddingTop: 8 }}>
             <LottieView source={require('../assets/lottie/success.json')} autoPlay loop={false} style={{ width: 120, height: 120 }} />
-            <Text style={[st.receiptTitle, { color: tk.textPrimary }]}>{t('premium_success_title', "You're Premium!")}</Text>
+            <Text style={[st.receiptTitle, { color: tk.textPrimary }]}>
+              {tx.kind === 'ss'
+                ? t('ss_success_title', '{group} unlocked!').replace('{group}', tx.groupLabel || '')
+                : t('premium_success_title', "You're Premium!")}
+            </Text>
             <Text style={[st.receiptSub, { color: tk.textSec }]}>
-              {t('premium_success_sub', 'Ads are gone and Victory Month Prayer is unlocked. A receipt has been sent to your email.')}
+              {tx.kind === 'ss'
+                ? t('ss_success_sub', 'Your {group} Sunday School lessons are open. A receipt has been sent to your email.').replace('{group}', tx.groupLabel || '')
+                : t('premium_success_sub', 'Ads are gone and Victory Month Prayer is unlocked. A receipt has been sent to your email.')}
             </Text>
           </View>
           <View style={[st.receiptDivider, { borderColor: tk.border }]} />
@@ -320,6 +336,7 @@ export default function PaymentScreen({ navigation, route }) {
   const {
     verifyPayment, plans, email: accountEmail, expiryDate,
     isSubscribed, isTrial, planType, refreshPlans, recheck, sundaySchoolPaywall,
+    ssCategories = [], ssExpiry = {},
   } = useSubscription();
 
   // Show the price the server will actually charge (the admin may have
@@ -328,7 +345,20 @@ export default function PaymentScreen({ navigation, route }) {
 
   const returnTo = route?.params?.returnTo || null;
   const premium  = plans?.[PREMIUM_PLAN] || DEFAULT_PREMIUM;
-  const title    = t('premium_title', 'Gospelar Premium');
+
+  // ── Sunday School mode: one age group ────────────────────────────────────
+  const ssParam = route?.params?.ssCategory;
+  const ssMode  = !!ssParam;
+  const [ssCat, setSsCat] = useState(() => {
+    if (SS_GROUPS.some((g) => g.id === ssParam)) return ssParam;
+    return (SS_GROUPS.find((g) => !ssCategories.includes(g.id)) || SS_GROUPS[0]).id;
+  });
+  const ssGroup  = SS_GROUPS.find((g) => g.id === ssCat) || SS_GROUPS[0];
+  const ssGroupLabel = t(`cat_${ssGroup.id}`, ssGroup.label);
+  const plan     = ssMode ? (plans?.single || DEFAULT_SS) : premium;
+  const title    = ssMode
+    ? t('ss_pay_title', 'Sunday School — {group}').replace('{group}', ssGroupLabel)
+    : t('premium_title', 'Gospelar Premium');
 
   const [email, setEmail]               = useState(accountEmail || '');
   const [emailFocused, setEmailFocused] = useState(false);
@@ -364,7 +394,12 @@ export default function PaymentScreen({ navigation, route }) {
   // Already Premium (paid, not a trial) → paying again stacks on the days left.
   const activePremium = isSubscribed && !isTrial && planType === PREMIUM_PLAN
     && !!expiryDate && new Date(expiryDate) > new Date();
-  const validUntil = addDays(activePremium ? new Date(expiryDate) : new Date(), premium.days);
+  // Sunday School: this age group already unlocked → paying adds the days on top.
+  const ssActiveUntil = ssMode && ssExpiry[ssCat] && new Date(ssExpiry[ssCat]) > new Date()
+    ? ssExpiry[ssCat] : null;
+  const validUntil = ssMode
+    ? addDays(ssActiveUntil ? new Date(ssActiveUntil) : new Date(), plan.days)
+    : addDays(activePremium ? new Date(expiryDate) : new Date(), premium.days);
 
   // ── Pending-transaction persistence ──────────────────────────────────────
   const savePending  = (next) =>
@@ -651,7 +686,9 @@ export default function PaymentScreen({ navigation, route }) {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
         signal:  ctrl.signal,
-        body: JSON.stringify({ email: em, plan: PREMIUM_PLAN, category: 'all', provider: PROVIDER.id }),
+        body: JSON.stringify(ssMode
+          ? { email: em, plan: 'single', category: ssCat, provider: PROVIDER.id }
+          : { email: em, plan: PREMIUM_PLAN, category: 'all', provider: PROVIDER.id }),
       });
       data = await res.json().catch(() => ({}));
       ok   = data.status === 'success' && !!data.authorization_url && !!data.reference;
@@ -682,10 +719,12 @@ export default function PaymentScreen({ navigation, route }) {
       reference:  data.reference,
       authUrl:    data.authorization_url,
       email:      em,
-      category:   'all',
+      category:   ssMode ? ssCat : 'all',
       bookId:     null,
       title,
-      amountKobo: data.amount_kobo || premium.price_kobo,
+      kind:       ssMode ? 'ss' : 'premium',
+      groupLabel: ssMode ? ssGroupLabel : null,
+      amountKobo: data.amount_kobo || plan.price_kobo,
       returnTo,
     };
     txRef.current = next;
@@ -737,10 +776,15 @@ export default function PaymentScreen({ navigation, route }) {
     phase === 'checkout' ? exitScreen :
     ['pending', 'failed', 'transfer', 'transfer_review'].includes(phase) ? backToCheckout :
     null;
-  const transferAvailable = !!btInfo?.enabled;
+  // Direct bank transfer is set up for Premium only.
+  const transferAvailable = !!btInfo?.enabled && !ssMode;
   const usingTransfer     = transferAvailable && method === 'transfer';
 
-  const benefits = [
+  const benefits = ssMode ? [
+    { Icon: ICONS.Book,  text: t('ss_benefit_lessons', 'Every {group} lesson ({range})').replace('{group}', ssGroupLabel).replace('{range}', ssGroup.ageRange) },
+    { Icon: ICONS.Star,  text: t('ss_benefit_extras', 'Daily devotional readings and lesson quizzes') },
+    { Icon: ICONS.Heart, text: t('ss_benefit_separate', 'Other age groups are bought separately') },
+  ] : [
     // Only while the backend makes Sunday School Premium (sunday_school_premium).
     ...(sundaySchoolPaywall
       ? [{ Icon: ICONS.Book, text: t('premium_benefit_ss', 'Sunday School Manual — every age group') }]
@@ -766,11 +810,46 @@ export default function PaymentScreen({ navigation, route }) {
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
+            {/* ── Sunday School: choose the age group ─────────────────── */}
+            {ssMode && (
+              <>
+                <Text style={[st.sectionTitle, { color: tk.textSec, marginTop: 0 }]}>{t('ss_pick_group', 'Age group')}</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
+                  {SS_GROUPS.map((g) => {
+                    const active = g.id === ssCat;
+                    const owned  = ssCategories.includes(g.id);
+                    return (
+                      <TouchableOpacity
+                        key={g.id}
+                        activeOpacity={0.85}
+                        onPress={() => { setSsCat(g.id); setNotice(null); }}
+                        accessibilityRole="radio"
+                        accessibilityState={{ checked: active }}
+                        style={{
+                          flexDirection: 'row', alignItems: 'center', gap: 6,
+                          paddingHorizontal: 12, paddingVertical: 9, borderRadius: 12,
+                          borderWidth: active ? 1.5 : 1,
+                          borderColor: active ? PURPLE : tk.border,
+                          backgroundColor: active ? PURPLE + '12' : tk.surface,
+                        }}
+                      >
+                        <Text style={{ fontSize: 15 }}>{g.emoji}</Text>
+                        <Text style={{ fontSize: 13, fontWeight: '700', color: tk.textPrimary }}>{t(`cat_${g.id}`, g.label)}</Text>
+                        {owned && <ICONS.CheckCircle color={GREEN} size={14} sw={2.25} />}
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </>
+            )}
+
             {/* ── Premium card ─────────────────────────────────────────── */}
             <View style={[st.planCard, { backgroundColor: isDark ? PURPLE + '1A' : PURPLE + '0B', borderColor: PURPLE + '55' }]}>
               <View style={st.planHead}>
                 <View style={[st.crown, { backgroundColor: PURPLE }]}>
-                  <ICONS.Crown color="#fff" size={20} sw={2.25} />
+                  {ssMode
+                    ? <Text style={{ fontSize: 18 }}>{ssGroup.emoji}</Text>
+                    : <ICONS.Crown color="#fff" size={20} sw={2.25} />}
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={[st.planTitle, { color: tk.textPrimary }]}>{title}</Text>
@@ -781,8 +860,8 @@ export default function PaymentScreen({ navigation, route }) {
               </View>
 
               <View style={st.priceRow}>
-                <Text style={[st.price, { color: tk.textPrimary }]}>{formatNaira(premium.price_kobo)}</Text>
-                <Text style={[st.priceDays, { color: tk.textMuted }]}>/ {premium.days} {t('pay_days', 'days')}</Text>
+                <Text style={[st.price, { color: tk.textPrimary }]}>{formatNaira(plan.price_kobo)}</Text>
+                <Text style={[st.priceDays, { color: tk.textMuted }]}>/ {plan.days} {t('pay_days', 'days')}</Text>
               </View>
 
               <View style={[st.benefits, { borderTopColor: PURPLE + '33' }]}>
@@ -797,7 +876,19 @@ export default function PaymentScreen({ navigation, route }) {
               </View>
             </View>
 
-            {activePremium && (
+            {ssActiveUntil && (
+              <View style={[st.infoRow, { backgroundColor: GREEN + '12', borderColor: GREEN + '40' }]}>
+                <ICONS.CheckCircle color={GREEN} size={16} sw={2.25} />
+                <Text style={[st.infoTxt, { color: tk.textPrimary }]}>
+                  {t('ss_extend_note', '{group} is unlocked until {date}. Paying now adds {n} more days.')
+                    .replace('{group}', ssGroupLabel)
+                    .replace('{date}', formatDate(ssActiveUntil))
+                    .replace('{n}', String(plan.days))}
+                </Text>
+              </View>
+            )}
+
+            {!ssMode && activePremium && (
               <View style={[st.infoRow, { backgroundColor: GREEN + '12', borderColor: GREEN + '40' }]}>
                 <ICONS.CheckCircle color={GREEN} size={16} sw={2.25} />
                 <Text style={[st.infoTxt, { color: tk.textPrimary }]}>
@@ -906,8 +997,12 @@ export default function PaymentScreen({ navigation, route }) {
             )}
 
             <Text style={[st.finePrint, { color: tk.textMuted }]}>
-              {t('premium_valid_until', 'Premium is valid until {date}. Renew any time — you choose whether to continue.')
-                .replace('{date}', formatDate(validUntil))}
+              {ssMode
+                ? t('ss_valid_until', '{group} will be unlocked until {date}. One-time payment — no auto-renewal.')
+                    .replace('{group}', ssGroupLabel)
+                    .replace('{date}', formatDate(validUntil))
+                : t('premium_valid_until', 'Premium is valid until {date}. Renew any time — you choose whether to continue.')
+                    .replace('{date}', formatDate(validUntil))}
             </Text>
           </Animated.ScrollView>
 
@@ -926,7 +1021,7 @@ export default function PaymentScreen({ navigation, route }) {
               <PrimaryButton
                 icon={ICONS.Lock}
                 color={PURPLE}
-                label={t('pay_pay_amount', 'Pay {amount}').replace('{amount}', formatNaira(premium.price_kobo))}
+                label={t('pay_pay_amount', 'Pay {amount}').replace('{amount}', formatNaira(plan.price_kobo))}
                 onPress={startCheckout}
               />
             )}
@@ -1125,7 +1220,11 @@ export default function PaymentScreen({ navigation, route }) {
       )}
 
       {phase === 'success' && tx && (
-        <ReceiptView tx={tx} expiryDate={expiryDate} onDone={finish} tk={tk} t={t} bottomInset={insets.bottom} />
+        <ReceiptView
+          tx={tx}
+          expiryDate={tx.kind === 'ss' ? ssExpiry[tx.category] : expiryDate}
+          onDone={finish} tk={tk} t={t} bottomInset={insets.bottom}
+        />
       )}
     </SafeAreaView>
   );

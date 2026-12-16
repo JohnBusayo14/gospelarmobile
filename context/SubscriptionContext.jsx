@@ -67,6 +67,8 @@ const SubscriptionContext = createContext({
   subscribedBooks:     [],
   refreshPlans:        () => {},
   canAccessCategory:   () => false,
+  ssCategories:        [],
+  ssExpiry:            {},
   canAccessBook:       () => false,
   verifyPayment:       async () => ({ success: false }),
   recheck:             () => {},
@@ -77,6 +79,20 @@ const SubscriptionContext = createContext({
 // not. We bucket null/undefined/legacy values defensively.
 const isSundaySchoolPlan = (planType) =>
   planType === 'single' || planType === 'all';
+
+// Server's Sunday School picture (GET /api/subscription/status → sunday_school,
+// backend services/sundaySchool.js): Sunday School is sold one age group at a
+// time, and only accounts created after the admin switched it on have to pay.
+//   { paywall, categories: ['adult', …], expiry: { adult: ISO, … } }
+// null = server didn't send it (older backend) → legacy rules apply.
+const SS_CACHE_KEY = 'sub_ss';
+const normalizeSs = (raw) => {
+  if (!raw || typeof raw !== 'object') return null;
+  const list = Array.isArray(raw.categories) ? raw.categories : [];
+  const expiry = {};
+  for (const c of list) if (c?.category) expiry[c.category] = c.expiry_date || null;
+  return { paywall: raw.paywall === true, categories: Object.keys(expiry), expiry };
+};
 
 export const useSubscription = () => useContext(SubscriptionContext);
 
@@ -95,7 +111,25 @@ export const SubscriptionProvider = ({ children }) => {
   // Per-book SKUs (e.g. 'victory_month_prayer'). Coexists with subscribedCategory:
   // category gates Sunday-School age groups, books gates whole library entries.
   const [subscribedBooks,     setSubscribedBooks]     = useState([]);
+  const [ssInfo,              setSsInfo]              = useState(null);
   const lastCheckedEmail = useRef(null);
+
+  const saveSs = useCallback(async (em, info) => {
+    setSsInfo(info);
+    try {
+      if (info && em) await AsyncStorage.setItem(SS_CACHE_KEY, JSON.stringify({ email: em, ...info }));
+      else await AsyncStorage.removeItem(SS_CACHE_KEY);
+    } catch {}
+  }, []);
+  const loadCachedSs = useCallback(async (em) => {
+    try {
+      const c = JSON.parse((await AsyncStorage.getItem(SS_CACHE_KEY)) || 'null');
+      if (c && c.email === em) {
+        const { email: _e, ...info } = c;
+        setSsInfo(info);
+      }
+    } catch {}
+  }, []);
 
   // ── Backend switch: Sunday School as a Premium book ───────────────────────
   // GET /api/app-config → { sunday_school_premium }. Admins flip it from the
@@ -113,7 +147,10 @@ export const SubscriptionProvider = ({ children }) => {
   }, []);
   // Sunday School is paywalled when the legacy build flag is on, or when the
   // backend switch makes it Premium.
-  const sundaySchoolPaywall = SUBSCRIPTIONS_ENABLED || (PREMIUM_ENABLED && ssPremiumSwitch);
+  // Per user: the server says whether THIS account has to pay (accounts made
+  // before the switch was turned on keep Sunday School free).
+  const sundaySchoolPaywall = SUBSCRIPTIONS_ENABLED
+    || (PREMIUM_ENABLED && ssPremiumSwitch && (ssInfo ? ssInfo.paywall : true));
 
   // ── Fetch admin-configured plan pricing ────────────────────────────────────
   const refreshPlans = useCallback(async () => {
@@ -199,6 +236,8 @@ export const SubscriptionProvider = ({ children }) => {
         setSubscribedCategory(null);
         setPlanType('single');
         setSubscribedBooks([]);
+        setSsInfo(null);
+        await loadCachedSs(em);
       }
 
       if (!em) {
@@ -249,6 +288,7 @@ export const SubscriptionProvider = ({ children }) => {
           // bought VMP once should keep access even if Sunday School expires.
           // (Same expiry_date today, but the design supports per-book TTLs later.)
           setSubscribedBooks(active ? books : []);
+          await saveSs(em, normalizeSs(data.sunday_school));
 
           // Cache for offline category-lock display (never grants server-side access)
           if (active) {
@@ -300,6 +340,7 @@ export const SubscriptionProvider = ({ children }) => {
             setSubscribedBooks(Array.isArray(books) ? books : []);
           }
         } catch { /* no usable cache — stay as-is */ }
+        await loadCachedSs(em);
         lastCheckedEmail.current = em;
       }
 
@@ -311,7 +352,7 @@ export const SubscriptionProvider = ({ children }) => {
       setHasChecked(true);
       setIsLoading(false);
     }
-  }, []);
+  }, [saveSs, loadCachedSs]);
 
   // Load cached sub data on mount so lock UI shows instantly (before server responds)
   useEffect(() => {
@@ -333,8 +374,9 @@ export const SubscriptionProvider = ({ children }) => {
       } catch {}
     };
     loadCache();
+    AsyncStorage.getItem('userEmail').then((em) => { if (em) loadCachedSs(em); }).catch(() => {});
     checkSubscription();
-  }, [checkSubscription]);
+  }, [checkSubscription, loadCachedSs]);
 
   // ── Session enforcement ────────────────────────────────────────────────────
   // Runs: (a) immediately on mount
@@ -374,8 +416,9 @@ export const SubscriptionProvider = ({ children }) => {
           await AsyncStorage.multiRemove([
             'userToken', 'userEmail', 'userName', 'userRole',
             'gofamint_sub_expiry', 'gofamint_sub_active', 'isSubscribed',
-            'sub_books',
+            'sub_books', SS_CACHE_KEY,
           ]);
+          setSsInfo(null);
 
           setIsSubscribed(false);
           setIsTrial(false);
@@ -454,6 +497,16 @@ export const SubscriptionProvider = ({ children }) => {
         };
       }
 
+      // One Sunday School age group: only the age-group list changes — it is
+      // not Premium (ads stay, Premium books stay locked).
+      if (ok && data.kind === 'sunday_school') {
+        await saveSs(userEmail, normalizeSs(data.sunday_school));
+        setHasChecked(true);
+        setServerError(false);
+        console.log('[Sub] ✅ Sunday School age group unlocked:', data.ss_category, '| until:', data.ss_expiry);
+        return { success: true, kind: 'sunday_school', category: data.ss_category, expiry: data.ss_expiry };
+      }
+
       if (ok) {
         const newPlanType = data.plan_type            || (category === 'all' ? 'all' : 'single');
         const newCategory = data.subscribed_category  || category;
@@ -495,7 +548,7 @@ export const SubscriptionProvider = ({ children }) => {
         return { success: false, message: 'Connection timed out. Please try again.' };
       return { success: false, message: `Network error: ${e.message}` };
     }
-  }, [subscribedBooks]);
+  }, [subscribedBooks, saveSs]);
 
   // ── Synchronous category access check (uses in-memory state) ──────────────
   // For a server-authoritative check use /api/subscription/can-access/:email/:catId.
@@ -505,6 +558,8 @@ export const SubscriptionProvider = ({ children }) => {
   // so we double-gate on plan_type here.
   const canAccessCategory = (categoryId) => {
     if (!sundaySchoolPaywall) return true;
+    // Each age group is bought on its own; Premium doesn't include them.
+    if (ssInfo) return ssInfo.categories.includes(categoryId);
     if (!isSubscribed) return false;
     if (!isSundaySchoolPlan(planType)) return false;
     if (planType === 'all' || subscribedCategory === 'all') return true;
@@ -514,7 +569,8 @@ export const SubscriptionProvider = ({ children }) => {
   // Derived: true iff the user holds a Sunday-School plan that's currently
   // active. SubscriptionGuard reads this to decide whether to let the user
   // into HomeScreen / Lessons / Devotional, etc.
-  const hasSundaySchool = !sundaySchoolPaywall || (isSubscribed && isSundaySchoolPlan(planType));
+  const hasSundaySchool = !sundaySchoolPaywall
+    || (ssInfo ? ssInfo.categories.length > 0 : (isSubscribed && isSundaySchoolPlan(planType)));
 
   // ── Synchronous per-book access check ─────────────────────────────────────
   // Empty/undefined bookId → true (caller didn't specify a book; nothing to gate).
@@ -565,6 +621,8 @@ export const SubscriptionProvider = ({ children }) => {
       subscribedBooks,
       refreshPlans,
       canAccessCategory,
+      ssCategories: ssInfo?.categories || [],
+      ssExpiry:     ssInfo?.expiry || {},
       canAccessBook,
       verifyPayment,
       recheck: checkSubscription,

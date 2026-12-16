@@ -270,13 +270,16 @@ export default function Homescreen({ navigation }) {
   const { isDark }  = useTheme();
   const { t, lang } = useLanguage();
   const comingSoonCats = useComingSoonCategories(lang);
-  const { canAccessCategory, planType, subscribedCategory, isSubscribed } = useSubscription();
+  const { canAccessCategory, planType, subscribedCategory, isSubscribed, sundaySchoolPaywall, ssCategories } = useSubscription();
   const tk = useMemo(() => ({ ...getTokens(isDark), ...bookTones(isDark) }), [isDark]);
   const { fade, translateY } = useScreenEntry();
 
-  const initialCategoryId = isSubscribed && planType === 'single' && subscribedCategory
-    ? subscribedCategory
-    : CATEGORIES[0].id;
+  // Paid Sunday School: start on an age group the user has unlocked.
+  const initialCategoryId = sundaySchoolPaywall && ssCategories?.length
+    ? ssCategories[0]
+    : isSubscribed && planType === 'single' && subscribedCategory
+      ? subscribedCategory
+      : CATEGORIES[0].id;
   const [categoryId,      setCategoryId]      = useState(initialCategoryId);
 
   // Snap selection back to the user's allowed category if their plan changes
@@ -458,7 +461,9 @@ export default function Homescreen({ navigation }) {
           <SectionHeader title={t('age_group', 'Age Group')} tk={tk}/>
           <View style={s.ageRow}>
             {CATEGORIES.map((c, i) => {
-              const locked = isSubscribed && !canAccessCategory(c.id);
+              // Paid Sunday School is bought one age group at a time: a
+              // locked group opens the checkout for that group, then the group.
+              const locked = !canAccessCategory(c.id);
               return (
                 <AgeGroupCard
                   key={c.id}
@@ -469,19 +474,10 @@ export default function Homescreen({ navigation }) {
                   comingSoon={comingSoonCats.has(c.id)}
                   onPress={() => {
                     if (locked) {
-                      const subbedCat = CATEGORIES.find(x => x.id === subscribedCategory);
-                      const subbedLbl = subbedCat ? t(`cat_${subbedCat.id}`, subbedCat.label) : t('home_subscribed', 'subscribed');
-                      const targetLbl = t(`cat_${c.id}`, c.label);
-                      Alert.alert(
-                        t('category_locked', 'Category Locked'),
-                        t('home_locked_alert_msg', 'Your ₦500 plan only unlocks the {label} category. Upgrade to All Categories (₦1,000) to access {target}.')
-                          .replace('{label}', subbedLbl)
-                          .replace('{target}', targetLbl),
-                        [
-                          { text: t('btn_not_now', 'Not now'), style: 'cancel' },
-                          { text: t('upgrade', 'Upgrade'), onPress: () => navigation.navigate('PaymentScreen', { plan: 'all' }) },
-                        ],
-                      );
+                      navigation.navigate('PaymentScreen', {
+                        ssCategory: c.id,
+                        returnTo: { name: c.route || 'SecondPage', params: { category: c } },
+                      });
                       return;
                     }
                     setCategoryId(c.id);

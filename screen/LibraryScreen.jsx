@@ -99,11 +99,12 @@ function resolveCardState(book, canAccessBook, t, ss) {
       showLock: false,
     };
   }
-  // Sunday School made Premium from the backend (sunday_school_premium).
+  // Sunday School paid for this account (backend sunday_school_premium; sold
+  // one age group at a time). Opening it shows which groups are unlocked.
   if (book.route === 'HomeScreen' && ss?.paywall) {
     return ss.has
       ? { state: 'subscribed', pillTxt: t('lib_unlocked', 'Unlocked'), pillBg: '#10B981', pillFg: '#fff', showLock: false }
-      : { state: 'locked', pillTxt: t('lib_premium', 'Premium'), pillBg: book.accent, pillFg: '#fff', showLock: true };
+      : { state: 'locked', pillTxt: t('lib_ss_paid', 'Paid'), pillBg: book.accent, pillFg: '#fff', showLock: true };
   }
   if (book.requiresSubscription && PREMIUM_ENABLED) {
     if (canAccessBook(book.id)) {
@@ -359,14 +360,8 @@ export default function LibraryScreen({ navigation, route }) {
       navigation.navigate('BookPaywall', { bookId: book.id });
       return;
     }
-    // Sunday School path: gated by canAccessCategory under the hood. If the
-    // user has no general subscription yet, route them straight to the
-    // Subscribe page (with a back arrow) instead of bouncing through the
-    // HomeScreen + SubscriptionGuard ping-pong.
-    if (sundaySchoolPaywall && book.route === 'HomeScreen' && !hasSundaySchool) {
-      navigation.navigate('PaymentScreen', { fromLibrary: true });
-      return;
-    }
+    // Sunday School opens for everyone: its age-group cards show which
+    // groups are locked and lead to buying one (canAccessCategory).
     // Open — either no subscription required, or the user already owns it.
     navigation.navigate(book.route, book.routeParams);
   };
