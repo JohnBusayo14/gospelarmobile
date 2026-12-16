@@ -348,7 +348,7 @@ export default function ProfileScreen({navigation}) {
                   label={isSubscribed ? t('profile_premium', 'Premium') : t('profile_free_plan', 'Free plan (with ads)')}
                   value={isSubscribed
                     ? t('profile_n_days_remaining', '{n} days remaining').replace('{n}', String(daysRemaining))
-                    : t('profile_go_premium_sub', 'Go Premium — no ads + Victory Month Prayer')}
+                    : t('profile_go_premium_sub', 'Go Premium — no ads + Prayer Bulletin')}
                   tk={tk}
                   onPress={() => navigation.navigate('PaymentScreen')}
                 />

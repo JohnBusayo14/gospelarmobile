@@ -67,7 +67,7 @@ export default function VictoryAudioRoomList({ navigation }) {
       >
         <BackBar
           onBack={() => navigation.goBack()}
-          eyebrow="VICTORY MONTH"
+          eyebrow="PRAYER BULLETIN"
           title="Audio Prayer Rooms"
           tones={tones}
           tk={tk}

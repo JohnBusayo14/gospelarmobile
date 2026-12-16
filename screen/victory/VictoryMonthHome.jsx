@@ -151,7 +151,7 @@ export default function VictoryMonthHome({ navigation }) {
 
                 <View style={s.headerPill}>
                   <View style={s.headerDot} />
-                  <Text style={s.headerPillTxt}>{t('vmp_caps', 'VICTORY MONTH')}</Text>
+                  <Text style={s.headerPillTxt}>{t('vmp_caps', 'PRAYER BULLETIN')}</Text>
                 </View>
 
                 <TouchableOpacity

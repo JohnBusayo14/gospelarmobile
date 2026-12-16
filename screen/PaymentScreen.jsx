@@ -298,7 +298,7 @@ const ReceiptView = ({ tx, expiryDate, onDone, tk, t, bottomInset }) => {
             <Text style={[st.receiptSub, { color: tk.textSec }]}>
               {tx.kind === 'ss'
                 ? t('ss_success_sub', 'Your {group} Sunday School lessons are open. A receipt has been sent to your email.').replace('{group}', tx.groupLabel || '')
-                : t('premium_success_sub', 'Ads are gone and Victory Month Prayer is unlocked. A receipt has been sent to your email.')}
+                : t('premium_success_sub', 'Ads are gone and Prayer Bulletin is unlocked. A receipt has been sent to your email.')}
             </Text>
           </View>
           <View style={[st.receiptDivider, { borderColor: tk.border }]} />
@@ -790,7 +790,7 @@ export default function PaymentScreen({ navigation, route }) {
       ? [{ Icon: ICONS.Book, text: t('premium_benefit_ss', 'Sunday School Manual — every age group') }]
       : []),
     { Icon: ICONS.EyeOff, text: t('premium_benefit_ads', 'No ads anywhere in the app') },
-    { Icon: ICONS.Book,   text: t('premium_benefit_victory', 'Victory Month Prayer — all 31 days') },
+    { Icon: ICONS.Book,   text: t('premium_benefit_victory', 'Prayer Bulletin — all 31 days') },
     { Icon: ICONS.Star,   text: t('premium_benefit_books', 'Every premium book we add') },
     { Icon: ICONS.Heart,  text: t('premium_benefit_support', 'Supports the Sunday School ministry') },
   ];

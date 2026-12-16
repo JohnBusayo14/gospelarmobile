@@ -64,7 +64,7 @@ export const BOOKS = [
   },
   {
     id:          'victory_month_prayer',
-    title:       'Victory Month Prayer',
+    title:       'Prayer Bulletin',
     subtitle:    '31-day prayer focus',
     description: 'Walk through 31 days of Spirit-led prayer, scripture meditation, and bold declarations. Each day pairs a focused theme with practical prayer points and a reflection prompt.',
     cover:       require('../assets/victory.png'),

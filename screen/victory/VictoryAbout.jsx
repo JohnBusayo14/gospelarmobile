@@ -90,7 +90,7 @@ export default function VictoryAbout({ navigation }) {
         <View style={{ paddingHorizontal: 20, marginBottom: 22 }}>
           <View style={[s.hero, { backgroundColor: tones.glassFill, borderWidth: 1, borderColor: tones.glassEdge, ...AMBIENT_SHADOW }]}>
             <Text style={[s.heroYear, { color: tones.chipFg }]}>
-              {meta.year} {t('vmp_caps', 'VICTORY MONTH')}
+              {meta.year} {t('vmp_caps', 'PRAYER BULLETIN')}
             </Text>
             <Text style={[s.heroTitle, { color: tk.textPrimary }]}>{meta.theme}</Text>
             <View style={[s.heroPill, { backgroundColor: tones.versePillBg }]}>

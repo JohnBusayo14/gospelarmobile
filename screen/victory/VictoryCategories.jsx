@@ -70,7 +70,7 @@ export default function VictoryCategories({ navigation }) {
       >
         <BackBar
           onBack={() => navigation.goBack()}
-          eyebrow={t('vmp_caps', 'VICTORY MONTH')}
+          eyebrow={t('vmp_caps', 'PRAYER BULLETIN')}
           title={t('vmp_categories_title', 'Prayer Categories')}
           tones={tones}
           tk={tk}

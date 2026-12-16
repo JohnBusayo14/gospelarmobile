@@ -108,7 +108,7 @@ export default function VictoryAchievementsScreen({ navigation }) {
       >
         <BackBar
           onBack={() => navigation.goBack()}
-          eyebrow="VICTORY MONTH"
+          eyebrow="PRAYER BULLETIN"
           title="Achievements"
           tones={tones}
           tk={tk}
@@ -143,7 +143,7 @@ export default function VictoryAchievementsScreen({ navigation }) {
                   {unlockedCount} <Text style={s.heroOf}>/ {totalCount}</Text>
                 </Text>
                 <Text style={s.heroSub}>
-                  badges earned in your Victory Month journey.
+                  badges earned in your Prayer Bulletin journey.
                 </Text>
               </View>
             </View>

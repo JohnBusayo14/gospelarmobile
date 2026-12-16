@@ -142,7 +142,7 @@ export default function VictoryFastingScheduler({ route, navigation }) {
       >
         <BackBar
           onBack={() => navigation.goBack()}
-          eyebrow="VICTORY MONTH"
+          eyebrow="PRAYER BULLETIN"
           title="Schedule a fast"
           tones={tones}
           tk={tk}

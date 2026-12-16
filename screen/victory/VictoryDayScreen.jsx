@@ -149,7 +149,7 @@ export default function VictoryDayScreen({ route, navigation }) {
   const shareDay = async () => {
     try {
       await Share.share({
-        message: `Victory Month — Day ${dayNum}\n${day.focus}\n${day.scripture}\n\n${day.message}`,
+        message: `Prayer Bulletin — Day ${dayNum}\n${day.focus}\n${day.scripture}\n\n${day.message}`,
       });
     } catch { /* user cancelled */ }
   };

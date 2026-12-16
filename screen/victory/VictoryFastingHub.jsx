@@ -114,7 +114,7 @@ export default function VictoryFastingHub({ navigation }) {
       >
         <BackBar
           onBack={() => navigation.goBack()}
-          eyebrow={t('vmp_caps', 'VICTORY MONTH')}
+          eyebrow={t('vmp_caps', 'PRAYER BULLETIN')}
           title={t('vmp_fasting_title', 'Fasting Hub')}
           tones={tones}
           tk={tk}

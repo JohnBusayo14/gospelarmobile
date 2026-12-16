@@ -74,7 +74,7 @@ function makeSlides(t) {
     {
       key:   'prayer',
       image: require('../assets/prayer.png'),
-      title: t('ob_prayer_title', 'Victory Month Prayer'),
+      title: t('ob_prayer_title', 'Prayer Bulletin'),
       body:  t(
         'ob_prayer_body',
         'Walk the 30-day prayer journey — fasting tools, audio prayer rooms, vigils, and the daily intercession bulletin.',

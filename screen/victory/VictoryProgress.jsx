@@ -138,7 +138,7 @@ export default function VictoryProgress({ navigation }) {
             <ICONS.ArrowLeft color={tones.chipFg} size={20} sw={2.25} />
           </TouchableOpacity>
           <View style={{ alignItems: 'center' }}>
-            <Text style={[s.eyebrow, { color: tones.chipFg }]}>{t('vmp_caps', 'VICTORY MONTH')}</Text>
+            <Text style={[s.eyebrow, { color: tones.chipFg }]}>{t('vmp_caps', 'PRAYER BULLETIN')}</Text>
             <Text style={[s.topTitle, { color: tk.textPrimary }]}>{t('vmp_qa_progress', 'My Journey')}</Text>
           </View>
           <TouchableOpacity

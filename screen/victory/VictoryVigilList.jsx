@@ -59,7 +59,7 @@ export default function VictoryVigilList({ navigation }) {
           </TouchableOpacity>
           <View style={{ alignItems: 'center' }}>
             <Text style={[s.eyebrow, { color: tones.chipFg }]}>
-              {t('vmp_caps', 'VICTORY MONTH')}
+              {t('vmp_caps', 'PRAYER BULLETIN')}
             </Text>
             <Text style={[s.topTitle, { color: tk.textPrimary }]}>
               {t('vmp_vigils_title', 'Group Vigils')}

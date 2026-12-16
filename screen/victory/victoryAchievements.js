@@ -32,7 +32,7 @@ export const BADGES = [
   // — Completion —
   { id: 'half-way',         name: 'Halfway There',        desc: '15 days completed',                 tier: 'silver',   icon: '🌗', category: 'Milestones' },
   { id: 'twenty-five',      name: 'Quarter Glory',        desc: '25 days completed',                 tier: 'gold',     icon: '🌟', category: 'Milestones' },
-  { id: 'all-thirty',       name: 'Victory Month',        desc: 'Complete all 30 days',              tier: 'diamond',  icon: '🏆', category: 'Milestones' },
+  { id: 'all-thirty',       name: 'Bulletin Complete',        desc: 'Complete all 30 days',              tier: 'diamond',  icon: '🏆', category: 'Milestones' },
 
   // — Reflection / Notes —
   { id: 'reflect-5',        name: 'Reflective Heart',     desc: 'Write 5 reflections',               tier: 'silver',   icon: '📖', category: 'Reflection' },

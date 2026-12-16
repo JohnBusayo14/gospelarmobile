@@ -115,7 +115,7 @@ export default function VictoryReminders({ navigation }) {
       >
         <BackBar
           onBack={() => navigation.goBack()}
-          eyebrow={t('vmp_caps', 'VICTORY MONTH')}
+          eyebrow={t('vmp_caps', 'PRAYER BULLETIN')}
           title={t('vmp_reminders_title', 'Prayer Reminders')}
           tones={tones}
           tk={tk}
