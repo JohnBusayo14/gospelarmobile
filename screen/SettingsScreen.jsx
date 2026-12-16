@@ -1,10 +1,11 @@
 // screens/SettingsScreen.jsx — Bamboo fintech, simplified
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { View, Text, TouchableOpacity, ScrollView, StatusBar, Switch,
-         Alert, ActivityIndicator, Platform, Animated } from 'react-native';
+         Alert, ActivityIndicator, Platform, Animated, Image } from 'react-native';
 import { SafeAreaView }   from 'react-native-safe-area-context';
 import AsyncStorage        from '@react-native-async-storage/async-storage';
 import { API_BASE_URL }   from '../services/api';
+import { photoUri, PHOTO_PATH_KEY } from '../services/profilePhoto';
 import { ICONS } from '../components/icons';
 import { useTheme }       from '../context/ThemeContext';
 import { useLanguage }    from '../context/LanguageContext';
@@ -235,6 +236,7 @@ export default function SettingsScreen({ navigation, route }) {
 
   const [email,       setEmail]       = useState('');
   const [displayName, setDisplayName] = useState('');
+  const [photoPath, setPhotoPath]     = useState(null);   // profile picture
   const [loading,     setLoading]     = useState(true);
   const [quizEnabled, setQuizEnabled] = useState(true);
   const [quizHour,    setQuizHour]    = useState(DEFAULTS?.quiz?.hour || 9);
@@ -255,7 +257,8 @@ export default function SettingsScreen({ navigation, route }) {
       if (!em) { setLoading(false); return; }
       setEmail(em);
       const pr = await fetch(`${API}/api/profile/${encodeURIComponent(em)}`);
-      if (pr.ok) { const p = await pr.json(); setDisplayName(p.display_name || ''); }
+      if (pr.ok) { const p = await pr.json(); setDisplayName(p.display_name || ''); setPhotoPath(p.photo_path || null); }
+      else setPhotoPath(await AsyncStorage.getItem(PHOTO_PATH_KEY));
     } catch {}
     try {
       const s = await NotificationService.loadSettings();
@@ -327,7 +330,9 @@ export default function SettingsScreen({ navigation, route }) {
             gap:14, backgroundColor:tk.surface, borderColor:tk.border }}>
             <View style={{ width:52, height:52, borderRadius:26, backgroundColor:BLUE,
               justifyContent:'center', alignItems:'center' }}>
-              <Text style={{ color:'#fff', fontSize:20, fontWeight:'900' }}>{initials}</Text>
+              {photoPath
+                ? <Image source={{ uri: photoUri(photoPath) }} style={{ width:52, height:52, borderRadius:26 }} />
+                : <Text style={{ color:'#fff', fontSize:20, fontWeight:'900' }}>{initials}</Text>}
             </View>
             <View style={{ flex:1 }}>
               <Text style={{ fontSize:16, fontWeight:'800', marginBottom:2,

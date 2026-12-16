@@ -8,6 +8,7 @@ import {
   View, Image, StyleSheet, StatusBar, Animated, Easing, Dimensions,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { NEEDS_PHOTO_KEY } from '../services/profilePhoto';
 
 const { width, height } = Dimensions.get('window');
 const BLUE_DARK = '#0D1B5E';
@@ -64,7 +65,10 @@ export default function SplashScreen({ navigation }) {
 
       try {
         const email = await AsyncStorage.getItem('userEmail');
-        if (email) {
+        if (email && (await AsyncStorage.getItem(NEEDS_PHOTO_KEY)) === '1') {
+          // Signed up but hasn't added the required profile photo yet.
+          navigation.replace('ProfilePhoto');
+        } else if (email) {
           // Signed-in users land on the Library launcher to pick which book to
           // open. The Sunday-School flow still lives at HomeScreen, one tap deeper.
           navigation.replace('Library');

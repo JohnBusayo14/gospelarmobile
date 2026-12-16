@@ -18,6 +18,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import AsyncStorage       from '@react-native-async-storage/async-storage';
 import LottieView         from 'lottie-react-native';
 import { API_BASE_URL }   from '../services/api';
+import { rememberPhotoState } from '../services/profilePhoto';
 import { useTheme }       from '../context/ThemeContext';
 import { useSubscription } from '../context/SubscriptionContext';
 import { useLanguage }     from '../context/LanguageContext';
@@ -241,6 +242,9 @@ export default function LoginScreen({ navigation, route }) {
         ['isSubscribed', JSON.stringify(data.subscription?.is_active || false)],
       ]);
 
+      // A new account that hasn't added its profile photo yet does that first.
+      const needsPhoto = await rememberPhotoState(data);
+
       // Force an immediate context refresh so SubscriptionGuard has fresh state
       if (recheck) await recheck();
 
@@ -254,7 +258,7 @@ export default function LoginScreen({ navigation, route }) {
       // press cycle before this screen unmounts — synchronous nav here was
       // the source of the "stopTracking of undefined" crash after login.
       requestAnimationFrame(() =>
-        navigation.reset({ index: 0, routes: [{ name: 'Library' }] })
+        navigation.reset({ index: 0, routes: [{ name: needsPhoto ? 'ProfilePhoto' : 'Library' }] })
       );
 
     } catch (e) {

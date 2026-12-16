@@ -25,6 +25,7 @@ import { SubscriptionProvider } from './context/SubscriptionContext';
 // ── Auth screens (public) ─────────────────────────────────────────────────────
 import LoginScreen    from './screen/LoginScreen';
 import RegisterScreen from './screen/RegisterScreen';
+import ProfilePhotoScreen from './screen/ProfilePhotoScreen';
 import ForgotPasswordScreen from './screen/ForgotPasswordScreen';
 import PaymentScreen  from './screen/PaymentScreen';
 
@@ -213,6 +214,8 @@ function AppNavigator() {
       {/* Auth — public, no guard */}
       <Stack.Screen name="Login"         component={LoginScreen} />
       <Stack.Screen name="Register"      component={RegisterScreen} />
+      {/* Required after sign-up: add a profile photo (no swipe-back). */}
+      <Stack.Screen name="ProfilePhoto"  component={ProfilePhotoScreen} options={{ gestureEnabled: false }} />
       <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
       <Stack.Screen name="PaymentScreen" component={PaymentScreen} />
 

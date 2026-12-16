@@ -2,10 +2,11 @@
 // White cards #F5F7FA · Blue #1A56DB · All edit/save/avatar/lang logic preserved
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { View, Text, TouchableOpacity, ScrollView, StyleSheet, StatusBar, TextInput, Switch, Alert, ActivityIndicator, Platform, Animated, Pressable } from 'react-native';
+import { View, Text, TouchableOpacity, ScrollView, StyleSheet, StatusBar, TextInput, Switch, Alert, ActivityIndicator, Platform, Animated, Pressable, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { API_BASE_URL } from '../services/api';
+import { pickPhoto, uploadPhoto, photoUri } from '../services/profilePhoto';
 import { cacheStats, cacheClear } from '../services/cache';
 import { prefetchAllForOffline, formatBytes, formatLastSync } from '../services/prefetch';
 import AppTabBar from '../components/AppTabBar';
@@ -82,6 +83,9 @@ export default function ProfileScreen({navigation}) {
   const [location,setLocation]=useState('');
   const [notifications,setNotifications]=useState(true);
   const [showAvatarPicker,setShowAvatarPicker]=useState(false);
+  // Profile picture (uploaded photo) — shown instead of the emoji / initial.
+  const [photoPath,setPhotoPath]=useState(null);
+  const [photoBusy,setPhotoBusy]=useState(false);
 
   // Offline content state
   const [offlineStats,setOfflineStats]=useState({count:0,bytes:0,latestTs:null});
@@ -141,6 +145,7 @@ export default function ProfileScreen({navigation}) {
       const res=await fetch(`${API}/api/profile/${encodeURIComponent(em)}`);
       const data=await res.json();
       setDisplayName(data.display_name||'');setAvatar(data.avatar_emoji||'👤');
+      setPhotoPath(data.photo_path||null);
       setChurch(data.church||'');setLocation(data.location||'');
       setNotifications(data.notifications!==false);
     }catch(e){console.error('Profile:',e.message);}
@@ -174,6 +179,33 @@ export default function ProfileScreen({navigation}) {
 
   const firstLetter=(displayName||email||'?')[0].toUpperCase();
 
+  // Change the profile photo: camera or gallery, uploaded straight away.
+  const changePhoto=async(source)=>{
+    const r=await pickPhoto(source).catch(()=>({error:'read'}));
+    if(r.canceled)return;
+    if(r.error){
+      Alert.alert(t('profile_save_failed','Save Failed'),r.error==='permission'
+        ?t('photo_camera_denied','Camera access was not allowed. Choose a photo from your gallery instead.')
+        :t('photo_read_failed','Could not read that photo. Please try another one.'));
+      return;
+    }
+    setPhotoBusy(true);
+    const up=await uploadPhoto(r.dataUrl);
+    setPhotoBusy(false);
+    if(up.ok)setPhotoPath(up.photoPath);
+    else Alert.alert(t('profile_save_failed','Save Failed'),up.message||t('photo_upload_failed','Could not upload your photo. Please try again.'));
+  };
+  const onAvatarPress=()=>{
+    const options=[
+      {text:t('photo_take','Take a photo'),onPress:()=>changePhoto('camera')},
+      {text:t('photo_choose','Choose from gallery'),onPress:()=>changePhoto('library')},
+    ];
+    // The emoji avatar is only a fallback for accounts without a photo.
+    if(editMode&&!photoPath)options.push({text:t('photo_use_emoji','Use an emoji'),onPress:()=>setShowAvatarPicker(v=>!v)});
+    options.push({text:t('btn_cancel','Cancel'),style:'cancel'});
+    Alert.alert(t('photo_change','Profile photo'),undefined,options);
+  };
+
   return (
     <SafeAreaView style={{flex:1,backgroundColor:tk.pageBg}} edges={['top']}>
       <StatusBar barStyle={isDark?'light-content':'dark-content'} backgroundColor={tk.pageBg}/>
@@ -200,16 +232,21 @@ export default function ProfileScreen({navigation}) {
             {/* PROFILE HERO */}
             <View style={{paddingHorizontal:20,paddingTop:24,paddingBottom:24,alignItems:'center',backgroundColor:tk.pageBg}}>
               {/* Avatar */}
-              <TouchableOpacity onPress={()=>editMode&&setShowAvatarPicker(v=>!v)} activeOpacity={editMode?0.7:1}
+              <TouchableOpacity onPress={onAvatarPress} activeOpacity={0.7} disabled={photoBusy}
+                accessibilityRole="button" accessibilityLabel={t('photo_change','Profile photo')}
                 style={{width:100,height:100,borderRadius:50,borderWidth:2,justifyContent:'center',alignItems:'center',marginBottom:16,position:'relative',backgroundColor:BLUE_LIGHT,borderColor:BLUE+'40'}}>
-                {avatar&&avatar!=='👤'?<Text style={{fontSize:44}}>{avatar}</Text>:(
+                {photoPath?<Image source={{uri:photoUri(photoPath)}} style={{width:96,height:96,borderRadius:48}}/>
+                :avatar&&avatar!=='👤'?<Text style={{fontSize:44}}>{avatar}</Text>:(
                   <View style={{width:80,height:80,borderRadius:40,backgroundColor:BLUE,justifyContent:'center',alignItems:'center'}}>
                     <Text style={{color:'#fff',fontSize:34,fontWeight:'900'}}>{firstLetter}</Text>
                   </View>
                 )}
-                {editMode&&<View style={{position:'absolute',bottom:4,right:4,width:24,height:24,borderRadius:12,backgroundColor:BLUE,justifyContent:'center',alignItems:'center'}}>
-                  <ICONS.Edit color="#fff" size={11} sw={2.25} />
+                {photoBusy&&<View style={{position:'absolute',top:0,left:0,right:0,bottom:0,borderRadius:50,backgroundColor:'rgba(0,0,0,0.35)',justifyContent:'center',alignItems:'center'}}>
+                  <ActivityIndicator color="#fff"/>
                 </View>}
+                <View style={{position:'absolute',bottom:2,right:2,width:28,height:28,borderRadius:14,backgroundColor:BLUE,justifyContent:'center',alignItems:'center',borderWidth:2,borderColor:tk.pageBg}}>
+                  <ICONS.Camera color="#fff" size={13} sw={2.25} />
+                </View>
               </TouchableOpacity>
               {/* Avatar picker */}
               {showAvatarPicker&&editMode&&(

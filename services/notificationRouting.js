@@ -21,7 +21,7 @@ const SCREENS = ['Library', 'HomeScreen', 'PaymentScreen', 'VideoLibrary', 'Bibl
 
 // Screens the app shows before the user is signed in / past start-up. A tap
 // that arrives while one of these is showing is held until the app gets past.
-export const STARTUP_ROUTES = ['SplashScreen', 'Onboarding', 'Login', 'Register'];
+export const STARTUP_ROUTES = ['SplashScreen', 'Onboarding', 'Login', 'Register', 'ProfilePhoto'];
 
 export function openNotificationTarget(nav, data = {}, { fromInbox = false } = {}) {
   if (!nav) return;

@@ -15,6 +15,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import AsyncStorage       from '@react-native-async-storage/async-storage';
 import LottieView         from 'lottie-react-native';
 import { API_BASE_URL }   from '../services/api';
+import { rememberPhotoState } from '../services/profilePhoto';
 import { useTheme }       from '../context/ThemeContext';
 import { useLanguage }    from '../context/LanguageContext';
 import { getTokens, type, space, heroSize } from '../theme/tokens';
@@ -178,7 +179,9 @@ export default function RegisterScreen({ navigation }) {
       ['userName',  data.user.full_name || ''],
       ['userRole',  data.user.role || 'student'],
     ]);
-    navigation.reset({ index: 0, routes: [{ name: 'Library' }] });
+    // New accounts add a profile photo first (when the server asks for it).
+    const needsPhoto = await rememberPhotoState(data);
+    navigation.reset({ index: 0, routes: [{ name: needsPhoto ? 'ProfilePhoto' : 'Library' }] });
   };
 
   // Recovery: if registration's response was lost in transit but the account
