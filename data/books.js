@@ -118,11 +118,13 @@ export const BOOKS = [
   },
   {
     id:          'teacher_manual',
-    title:       'Teacher Manual',
+    title:       "Teacher's Guide",
     subtitle:    'Lesson plans + class notes',
     description: 'Coming soon — guidance and weekly lesson plans for Sunday School teachers, including discussion prompts and class activities.',
     cover:       require('../assets/youth.png'),
     accent:      '#10B981',
+    requiresSubscription: true,
+    pricing: { price_kobo: 50000, plan_id: 'book_teacher_manual' },
     available:   false,
   },
 ];

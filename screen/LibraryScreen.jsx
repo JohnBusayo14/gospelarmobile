@@ -116,10 +116,10 @@ function resolveCardState(book, canAccessBook, t, ss) {
         showLock: false,
       };
     }
-    // Premium books are unlocked by the single Premium plan, not sold one by one.
+    // Paid books are bought one at a time, each at its own price.
     return {
       state: 'locked',
-      pillTxt: t('lib_premium', 'Premium'),
+      pillTxt: t('lib_buy', 'Buy'),
       pillBg:  book.accent,
       pillFg:  '#fff',
       showLock: true,
@@ -188,7 +188,7 @@ const FeaturedCard = ({ book, onPress, t, locked }) => {
     <View style={s.featuredInner}>
       <View style={s.featuredBadge}>
         <Text style={s.featuredBadgeTxt}>
-          {locked ? `🔒 ${String(t('lib_premium', 'Premium')).toUpperCase()}` : t('lib_featured', 'FEATURED')}
+          {locked ? `🔒 ${String(t('lib_buy', 'Buy')).toUpperCase()}` : t('lib_featured', 'FEATURED')}
         </Text>
       </View>
       <View>

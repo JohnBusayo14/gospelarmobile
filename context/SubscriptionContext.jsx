@@ -33,11 +33,22 @@ const PAYMENT_TIMEOUT_MS = 90_000;   // verify-payment (Paystack + DB write)
 const CACHE_EXPIRY_KEY = 'gofamint_sub_expiry';
 const CACHE_ACTIVE_KEY = 'gofamint_sub_active';
 const CACHE_EMAIL_KEY  = 'gofamint_sub_email';   // whose status the cache holds
+// Books bought one by one (each with its own expiry) — kept apart from the
+// Premium cache above, because buying a book does not make the user Premium.
+const BOOKS_CACHE_KEY  = 'gofamint_books_cache';
 const STALE_KEYS       = ['subscriptionExpiry', 'gofamint_sub_expiry_old'];
 
+// Prices shown until the server answers (the server's price list always wins):
+// Premium (no ads), each Sunday School age group, and each book.
 const DEFAULT_PLANS = {
   single: { plan_id:'single', price_kobo: 50000,  days: 300 },
   all:    { plan_id:'all',    price_kobo: 100000, days: 300 },
+  ss_children:     { plan_id:'ss_children',     price_kobo: 50000, days: 365 },
+  ss_intermediate: { plan_id:'ss_intermediate', price_kobo: 50000, days: 365 },
+  ss_youth:        { plan_id:'ss_youth',        price_kobo: 50000, days: 365 },
+  ss_adult:        { plan_id:'ss_adult',        price_kobo: 50000, days: 365 },
+  book_victory_month_prayer: { plan_id:'book_victory_month_prayer', price_kobo: 50000, days: 365 },
+  book_teacher_manual:       { plan_id:'book_teacher_manual',       price_kobo: 50000, days: 365 },
 };
 
 // Marker stored once per email after we've asked the server to start that
@@ -65,6 +76,7 @@ const SubscriptionContext = createContext({
   email:               null,
   plans:               DEFAULT_PLANS,
   subscribedBooks:     [],
+  bookExpiries:        {},
   refreshPlans:        () => {},
   canAccessCategory:   () => false,
   ssCategories:        [],
@@ -111,6 +123,7 @@ export const SubscriptionProvider = ({ children }) => {
   // Per-book SKUs (e.g. 'victory_month_prayer'). Coexists with subscribedCategory:
   // category gates Sunday-School age groups, books gates whole library entries.
   const [subscribedBooks,     setSubscribedBooks]     = useState([]);
+  const [bookExpiries,        setBookExpiries]        = useState({});   // { bookId: expiry } for books bought one by one
   const [ssInfo,              setSsInfo]              = useState(null);
   const lastCheckedEmail = useRef(null);
 
@@ -236,6 +249,7 @@ export const SubscriptionProvider = ({ children }) => {
         setSubscribedCategory(null);
         setPlanType('single');
         setSubscribedBooks([]);
+        setBookExpiries({});
         setSsInfo(null);
         await loadCachedSs(em);
       }
@@ -287,7 +301,13 @@ export const SubscriptionProvider = ({ children }) => {
           // Per-book ownership survives even on category expiry — a user who
           // bought VMP once should keep access even if Sunday School expires.
           // (Same expiry_date today, but the design supports per-book TTLs later.)
-          setSubscribedBooks(active ? books : []);
+          // Books are owned independently of Premium: the server returns every
+          // book this account can open (bought one by one, or still covered by an
+          // older all-access Premium), whether or not Premium is active.
+          const expiries = data.book_expiries && typeof data.book_expiries === 'object' ? data.book_expiries : {};
+          setSubscribedBooks(books);
+          setBookExpiries(expiries);
+          AsyncStorage.setItem(BOOKS_CACHE_KEY, JSON.stringify({ email: em, books, expiries })).catch(() => {});
           await saveSs(em, normalizeSs(data.sunday_school));
 
           // Cache for offline category-lock display (never grants server-side access)
@@ -340,6 +360,17 @@ export const SubscriptionProvider = ({ children }) => {
             setSubscribedBooks(Array.isArray(books) ? books : []);
           }
         } catch { /* no usable cache — stay as-is */ }
+        // Books bought one by one still open offline until their own expiry.
+        try {
+          const cached = JSON.parse((await AsyncStorage.getItem(BOOKS_CACHE_KEY)) || 'null');
+          if (cached && cached.email === em && Array.isArray(cached.books)) {
+            const live = cached.books.filter((b) => cached.expiries?.[b] && new Date(cached.expiries[b]) > new Date());
+            if (live.length) {
+              setSubscribedBooks((cur) => Array.from(new Set([...cur, ...live])));
+              setBookExpiries(cached.expiries || {});
+            }
+          }
+        } catch { /* ignore a corrupt cache */ }
         await loadCachedSs(em);
         lastCheckedEmail.current = em;
       }
@@ -428,6 +459,7 @@ export const SubscriptionProvider = ({ children }) => {
           setSubscribedCategory(null);
           setPlanType('single');
           setSubscribedBooks([]);
+        setBookExpiries({});
           setEmail(null);
           lastCheckedEmail.current = null;
 
@@ -497,6 +529,22 @@ export const SubscriptionProvider = ({ children }) => {
         };
       }
 
+      // One book bought on its own: only that book is added. It does not make
+      // the user Premium (ads stay) and does not touch Sunday School.
+      if (ok && data.kind === 'book') {
+        const books = Array.isArray(data.subscribed_books)
+          ? data.subscribed_books.filter(Boolean)
+          : [...new Set([...subscribedBooks, data.book_id || bookId].filter(Boolean))];
+        const expiries = data.book_expiries && typeof data.book_expiries === 'object' ? data.book_expiries : bookExpiries;
+        setSubscribedBooks(books);
+        setBookExpiries(expiries);
+        setHasChecked(true);
+        setServerError(false);
+        await AsyncStorage.setItem(BOOKS_CACHE_KEY, JSON.stringify({ email: userEmail, books, expiries })).catch(() => {});
+        console.log('[Sub] ✅ Book unlocked:', data.book_id, '| until:', data.expiry_date);
+        return { success: true, kind: 'book', bookId: data.book_id || bookId, expiry: data.expiry_date };
+      }
+
       // One Sunday School age group: only the age-group list changes — it is
       // not Premium (ads stay, Premium books stay locked).
       if (ok && data.kind === 'sunday_school') {
@@ -548,7 +596,7 @@ export const SubscriptionProvider = ({ children }) => {
         return { success: false, message: 'Connection timed out. Please try again.' };
       return { success: false, message: `Network error: ${e.message}` };
     }
-  }, [subscribedBooks, saveSs]);
+  }, [subscribedBooks, bookExpiries, saveSs]);
 
   // ── Synchronous category access check (uses in-memory state) ──────────────
   // For a server-authoritative check use /api/subscription/can-access/:email/:catId.
@@ -577,18 +625,17 @@ export const SubscriptionProvider = ({ children }) => {
   // Server-authoritative variant: GET /api/subscription/can-access-book/:email/:bookId
   const canAccessBook = (bookId) => {
     if (!bookId) return true;
-    // Premium books are gated by the Premium plan, independent of the legacy
-    // Sunday-School paywall (SUBSCRIPTIONS_ENABLED), which stays off.
+    // Paid books are bought one at a time (independent of Premium and of the
+    // legacy Sunday-School paywall, which stays off).
     if (!PREMIUM_ENABLED) return true;
-    if (!isSubscribed) return false;
-    // 'all' wildcard (free trial / all-access grant) unlocks every book.
+    // 'all' wildcard (free trial / older all-access Premium) unlocks every book.
     if (subscribedBooks.includes('all')) return true;
     return subscribedBooks.includes(String(bookId).toLowerCase());
   };
 
   // ── Premium (freemium model) ─────────────────────────────────────────────
-  // Any active paid plan makes the user Premium → no ads. Premium books are
-  // unlocked by the all-access plan ('all' books wildcard) via canAccessBook.
+  // Any active paid plan makes the user Premium → no ads. Premium does NOT
+  // unlock books any more — each book is bought on its own (canAccessBook).
   const isPremium = PREMIUM_ENABLED && isSubscribed;
 
   // Tell the ad service once the server has answered. A network error keeps
@@ -619,6 +666,7 @@ export const SubscriptionProvider = ({ children }) => {
       email,
       plans,
       subscribedBooks,
+      bookExpiries,
       refreshPlans,
       canAccessCategory,
       ssCategories: ssInfo?.categories || [],

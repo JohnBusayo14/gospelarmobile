@@ -2,7 +2,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Gospelar Premium checkout. The app is freemium: Sunday School is free with
 // ads; ONE paid plan — Premium — removes all ads and unlocks premium books
-// (Victory Month Prayer). Premium is the admin-priced 'all' plan on the
+// (Prayer Bulletin). Premium is the admin-priced 'all' plan on the
 // backend, which already grants the 'all' books wildcard.
 //
 //   1 · Details   Premium card (price, benefits), billing email, Pay button.
@@ -47,6 +47,7 @@ import { useLanguage }     from '../context/LanguageContext';
 import { getTokens }       from '../theme/tokens';
 import { useScreenEntry, usePressScale } from '../hooks/useFluidAnim';
 import { ICONS }           from '../components/icons';
+import { BOOKS }           from '../data/books';
 
 const BLUE   = '#1A56DB';
 const PURPLE = '#7C3AED';
@@ -64,7 +65,10 @@ const DEFAULT_PREMIUM = { price_kobo: 100000, days: 300 };
 // Sunday School is sold one age group at a time (backend plan 'single' +
 // the age group). Opened with route param ssCategory (an age group id, or
 // true to let the user pick).
-const DEFAULT_SS = { price_kobo: 50000, days: 300 };
+const DEFAULT_SS = { price_kobo: 50000, days: 365 };
+// A book is bought on its own (backend plan 'book_<id>'). Opened with route
+// param bookId.
+const DEFAULT_BOOK = { price_kobo: 50000, days: 365 };
 const SS_GROUPS = [
   { id: 'adult',        label: 'Adult',        ageRange: 'Ages 26+',   emoji: '🧑‍🦳' },
   { id: 'youth',        label: 'Youth',        ageRange: 'Ages 18–25', emoji: '🧑' },
@@ -293,12 +297,16 @@ const ReceiptView = ({ tx, expiryDate, onDone, tk, t, bottomInset }) => {
             <Text style={[st.receiptTitle, { color: tk.textPrimary }]}>
               {tx.kind === 'ss'
                 ? t('ss_success_title', '{group} unlocked!').replace('{group}', tx.groupLabel || '')
-                : t('premium_success_title', "You're Premium!")}
+                : tx.kind === 'book'
+                  ? t('book_success_title', '{book} unlocked!').replace('{book}', tx.groupLabel || '')
+                  : t('premium_success_title', "You're Premium!")}
             </Text>
             <Text style={[st.receiptSub, { color: tk.textSec }]}>
               {tx.kind === 'ss'
                 ? t('ss_success_sub', 'Your {group} Sunday School lessons are open. A receipt has been sent to your email.').replace('{group}', tx.groupLabel || '')
-                : t('premium_success_sub', 'Ads are gone and Prayer Bulletin is unlocked. A receipt has been sent to your email.')}
+                : tx.kind === 'book'
+                  ? t('book_success_sub', 'Your {book} is open. A receipt has been sent to your email.').replace('{book}', tx.groupLabel || '')
+                  : t('premium_success_sub', 'Ads are gone. A receipt has been sent to your email.')}
             </Text>
           </View>
           <View style={[st.receiptDivider, { borderColor: tk.border }]} />
@@ -336,7 +344,7 @@ export default function PaymentScreen({ navigation, route }) {
   const {
     verifyPayment, plans, email: accountEmail, expiryDate,
     isSubscribed, isTrial, planType, refreshPlans, recheck, sundaySchoolPaywall,
-    ssCategories = [], ssExpiry = {},
+    ssCategories = [], ssExpiry = {}, bookExpiries = {}, canAccessBook,
   } = useSubscription();
 
   // Show the price the server will actually charge (the admin may have
@@ -355,10 +363,21 @@ export default function PaymentScreen({ navigation, route }) {
   });
   const ssGroup  = SS_GROUPS.find((g) => g.id === ssCat) || SS_GROUPS[0];
   const ssGroupLabel = t(`cat_${ssGroup.id}`, ssGroup.label);
-  const plan     = ssMode ? (plans?.single || DEFAULT_SS) : premium;
+  // ── Book mode: one book, own price ───────────────────────────────────────
+  const bookParam = !ssMode ? route?.params?.bookId : null;
+  const book      = bookParam ? BOOKS.find((b) => b.id === bookParam) : null;
+  const bookMode  = !!book;
+  // The backend plan this checkout buys (also what a bank transfer is for).
+  const itemId = ssMode ? `ss_${ssCat}` : bookMode ? `book_${book.id}` : PREMIUM_PLAN;
+  const plan     = ssMode
+    ? (plans?.[`ss_${ssCat}`] || plans?.single || DEFAULT_SS)
+    : bookMode ? (plans?.[`book_${book.id}`] || DEFAULT_BOOK) : premium;
   const title    = ssMode
     ? t('ss_pay_title', 'Sunday School — {group}').replace('{group}', ssGroupLabel)
-    : t('premium_title', 'Gospelar Premium');
+    : bookMode ? book.title : t('premium_title', 'Gospelar Premium');
+  // Already has what this checkout sells → no need to re-check after an approved transfer.
+  const alreadyHas = ssMode ? ssCategories.includes(ssCat)
+    : bookMode ? !!canAccessBook?.(book.id) : isSubscribed;
 
   const [email, setEmail]               = useState(accountEmail || '');
   const [emailFocused, setEmailFocused] = useState(false);
@@ -397,9 +416,14 @@ export default function PaymentScreen({ navigation, route }) {
   // Sunday School: this age group already unlocked → paying adds the days on top.
   const ssActiveUntil = ssMode && ssExpiry[ssCat] && new Date(ssExpiry[ssCat]) > new Date()
     ? ssExpiry[ssCat] : null;
+  // Book: this book is already open → paying adds the days on top.
+  const bookActiveUntil = bookMode && bookExpiries[book.id] && new Date(bookExpiries[book.id]) > new Date()
+    ? bookExpiries[book.id] : null;
   const validUntil = ssMode
     ? addDays(ssActiveUntil ? new Date(ssActiveUntil) : new Date(), plan.days)
-    : addDays(activePremium ? new Date(expiryDate) : new Date(), premium.days);
+    : bookMode
+      ? addDays(bookActiveUntil ? new Date(bookActiveUntil) : new Date(), plan.days)
+      : addDays(activePremium ? new Date(expiryDate) : new Date(), premium.days);
 
   // ── Pending-transaction persistence ──────────────────────────────────────
   const savePending  = (next) =>
@@ -548,13 +572,16 @@ export default function PaymentScreen({ navigation, route }) {
   // already has in flight (so reopening the screen shows where it stands).
   useEffect(() => {
     let alive = true;
-    fetchJson('/api/payments/bank-transfer/info').then(({ ok, data }) => {
+    // The item (Premium / an age group / a book) decides the price and which
+    // transfer is resumed — start clean whenever it changes.
+    setBtInfo(null); setBtReq(null); setBtBank(null);
+    fetchJson(`/api/payments/bank-transfer/info?item=${itemId}`).then(({ ok, data }) => {
       if (alive && ok && data.enabled) setBtInfo(data);
     });
     if (accountEmail) {
-      fetchJson(`/api/payments/bank-transfer/status/${encodeURIComponent(accountEmail)}`).then(({ ok, data }) => {
+      fetchJson(`/api/payments/bank-transfer/status/${encodeURIComponent(accountEmail)}?item=${itemId}`).then(({ ok, data }) => {
         if (!alive || !ok || !data.request) return;
-        if (data.request.status === 'approved' && !isSubscribed) recheck?.();
+        if (data.request.status === 'approved' && !alreadyHas) recheck?.();
         if (data.request.status === 'submitted' || data.request.status === 'awaiting_transfer') {
           setBtReq(data.request);
           setBtBank(data.bank);
@@ -564,7 +591,7 @@ export default function PaymentScreen({ navigation, route }) {
     }
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accountEmail]);
+  }, [accountEmail, itemId]);
 
   const validEmailOrFlag = () => {
     const em = email.trim().toLowerCase();
@@ -582,7 +609,7 @@ export default function PaymentScreen({ navigation, route }) {
     if (!em) return;
     setNotice(null);
     setBtBusy(true);
-    const { ok, data, aborted } = await fetchJson('/api/payments/bank-transfer', { method: 'POST', body: { email: em } });
+    const { ok, data, aborted } = await fetchJson('/api/payments/bank-transfer', { method: 'POST', body: { email: em, item: itemId } });
     setBtBusy(false);
     if (!mountedRef.current) return;
     if (!ok || !data.request) {
@@ -624,7 +651,7 @@ export default function PaymentScreen({ navigation, route }) {
   const checkTransfer = async () => {
     if (!btReq) return;
     setBtBusy(true);
-    const { ok, data } = await fetchJson(`/api/payments/bank-transfer/status/${encodeURIComponent(btReq.email)}`);
+    const { ok, data } = await fetchJson(`/api/payments/bank-transfer/status/${encodeURIComponent(btReq.email)}?item=${itemId}`);
     if (!mountedRef.current) return;
     if (!ok) {
       setBtBusy(false);
@@ -634,11 +661,13 @@ export default function PaymentScreen({ navigation, route }) {
     const r = data.request?.code === btReq.code ? data.request : btReq;
     setBtReq(r);
     if (r.status === 'approved') {
-      await recheck?.();   // pull the new Premium status (ads off, books unlocked)
+      await recheck?.();   // pull the new access (ads off / book / age group)
       setBtBusy(false);
       if (!mountedRef.current) return;
       const done = {
         reference: r.code, email: r.email, title, amountKobo: r.amount_kobo, returnTo,
+        kind: ssMode ? 'ss' : bookMode ? 'book' : 'premium',
+        groupLabel: ssMode ? ssGroupLabel : bookMode ? book.title : null,
       };
       txRef.current = done;
       setTx(done);
@@ -649,7 +678,7 @@ export default function PaymentScreen({ navigation, route }) {
     setBtBusy(false);
     setBtMsg(r.status === 'rejected'
       ? ''
-      : t('bt_not_yet', "Not confirmed yet. We check transfers several times a day and will email you as soon as Premium is active."));
+      : t('bt_not_yet', "Not confirmed yet. We check transfers several times a day and will email you as soon as it is unlocked."));
   };
 
   const shareTransferDetails = () => {
@@ -688,7 +717,9 @@ export default function PaymentScreen({ navigation, route }) {
         signal:  ctrl.signal,
         body: JSON.stringify(ssMode
           ? { email: em, plan: 'single', category: ssCat, provider: PROVIDER.id }
-          : { email: em, plan: PREMIUM_PLAN, category: 'all', provider: PROVIDER.id }),
+          : bookMode
+            ? { email: em, book_id: book.id, provider: PROVIDER.id }
+            : { email: em, plan: PREMIUM_PLAN, category: 'all', provider: PROVIDER.id }),
       });
       data = await res.json().catch(() => ({}));
       ok   = data.status === 'success' && !!data.authorization_url && !!data.reference;
@@ -720,10 +751,10 @@ export default function PaymentScreen({ navigation, route }) {
       authUrl:    data.authorization_url,
       email:      em,
       category:   ssMode ? ssCat : 'all',
-      bookId:     null,
+      bookId:     bookMode ? book.id : null,
       title,
-      kind:       ssMode ? 'ss' : 'premium',
-      groupLabel: ssMode ? ssGroupLabel : null,
+      kind:       ssMode ? 'ss' : bookMode ? 'book' : 'premium',
+      groupLabel: ssMode ? ssGroupLabel : bookMode ? book.title : null,
       amountKobo: data.amount_kobo || plan.price_kobo,
       returnTo,
     };
@@ -776,23 +807,22 @@ export default function PaymentScreen({ navigation, route }) {
     phase === 'checkout' ? exitScreen :
     ['pending', 'failed', 'transfer', 'transfer_review'].includes(phase) ? backToCheckout :
     null;
-  // Direct bank transfer is set up for Premium only.
-  const transferAvailable = !!btInfo?.enabled && !ssMode;
+  // Direct bank transfer works for every item (Premium, an age group, a book).
+  const transferAvailable = !!btInfo?.enabled;
   const usingTransfer     = transferAvailable && method === 'transfer';
 
   const benefits = ssMode ? [
     { Icon: ICONS.Book,  text: t('ss_benefit_lessons', 'Every {group} lesson ({range})').replace('{group}', ssGroupLabel).replace('{range}', ssGroup.ageRange) },
     { Icon: ICONS.Star,  text: t('ss_benefit_extras', 'Daily devotional readings and lesson quizzes') },
     { Icon: ICONS.Heart, text: t('ss_benefit_separate', 'Other age groups are bought separately') },
+  ] : bookMode ? [
+    { Icon: ICONS.Book,  text: t('book_benefit_full', '{book} — the full book, every day').replace('{book}', book.title) },
+    { Icon: ICONS.Star,  text: t('book_benefit_year', 'Open for {n} days — pay once, no auto-renewal').replace('{n}', String(plan.days)) },
+    { Icon: ICONS.Heart, text: t('book_benefit_separate', 'Each book is bought separately') },
   ] : [
-    // Only while the backend makes Sunday School Premium (sunday_school_premium).
-    ...(sundaySchoolPaywall
-      ? [{ Icon: ICONS.Book, text: t('premium_benefit_ss', 'Sunday School Manual — every age group') }]
-      : []),
     { Icon: ICONS.EyeOff, text: t('premium_benefit_ads', 'No ads anywhere in the app') },
-    { Icon: ICONS.Book,   text: t('premium_benefit_victory', 'Prayer Bulletin — all 31 days') },
-    { Icon: ICONS.Star,   text: t('premium_benefit_books', 'Every premium book we add') },
     { Icon: ICONS.Heart,  text: t('premium_benefit_support', 'Supports the Sunday School ministry') },
+    { Icon: ICONS.Book,   text: t('premium_benefit_separate', 'Books and Sunday School age groups are bought separately') },
   ];
 
   // ── Render ───────────────────────────────────────────────────────────────
@@ -849,7 +879,9 @@ export default function PaymentScreen({ navigation, route }) {
                 <View style={[st.crown, { backgroundColor: PURPLE }]}>
                   {ssMode
                     ? <Text style={{ fontSize: 18 }}>{ssGroup.emoji}</Text>
-                    : <ICONS.Crown color="#fff" size={20} sw={2.25} />}
+                    : bookMode
+                      ? <ICONS.Book color="#fff" size={20} sw={2.25} />
+                      : <ICONS.Crown color="#fff" size={20} sw={2.25} />}
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={[st.planTitle, { color: tk.textPrimary }]}>{title}</Text>
@@ -888,7 +920,19 @@ export default function PaymentScreen({ navigation, route }) {
               </View>
             )}
 
-            {!ssMode && activePremium && (
+            {bookActiveUntil && (
+              <View style={[st.infoRow, { backgroundColor: GREEN + '12', borderColor: GREEN + '40' }]}>
+                <ICONS.CheckCircle color={GREEN} size={16} sw={2.25} />
+                <Text style={[st.infoTxt, { color: tk.textPrimary }]}>
+                  {t('book_extend_note', '{book} is open until {date}. Paying now adds {n} more days.')
+                    .replace('{book}', book.title)
+                    .replace('{date}', formatDate(bookActiveUntil))
+                    .replace('{n}', String(plan.days))}
+                </Text>
+              </View>
+            )}
+
+            {!ssMode && !bookMode && activePremium && (
               <View style={[st.infoRow, { backgroundColor: GREEN + '12', borderColor: GREEN + '40' }]}>
                 <ICONS.CheckCircle color={GREEN} size={16} sw={2.25} />
                 <Text style={[st.infoTxt, { color: tk.textPrimary }]}>
@@ -1001,6 +1045,10 @@ export default function PaymentScreen({ navigation, route }) {
                 ? t('ss_valid_until', '{group} will be unlocked until {date}. One-time payment — no auto-renewal.')
                     .replace('{group}', ssGroupLabel)
                     .replace('{date}', formatDate(validUntil))
+                : bookMode
+                ? t('book_valid_until', '{book} will be open until {date}. One-time payment — no auto-renewal.')
+                    .replace('{book}', book.title)
+                    .replace('{date}', formatDate(validUntil))
                 : t('premium_valid_until', 'Premium is valid until {date}. Renew any time — you choose whether to continue.')
                     .replace('{date}', formatDate(validUntil))}
             </Text>
@@ -1029,7 +1077,7 @@ export default function PaymentScreen({ navigation, route }) {
               <ICONS.ShieldCheck color={tk.textMuted} size={12} sw={2.25} />
               <Text style={[st.secureTxt, { color: tk.textMuted }]}>
                 {usingTransfer
-                  ? t('bt_footer_note', 'Premium is switched on after we confirm your transfer')
+                  ? t('bt_footer_note', 'Unlocked after we confirm your transfer')
                   : t('pay_secured_methods', 'Secured by {p} · {m}')
                       .replace('{p}', PROVIDER.label)
                       .replace('{m}', PROVIDER.methods)}
@@ -1141,7 +1189,7 @@ export default function PaymentScreen({ navigation, route }) {
         ) : (
           <StatusView tone="amber" icon={ICONS.Clock} tk={tk}
             title={t('bt_review_title', "We're confirming your transfer")}
-            body={t('bt_review_body', "As soon as we see {amount} from {sender}, Premium switches on — usually within a few hours. We'll email {email}, so you can close the app.")
+            body={t('bt_review_body', "As soon as we see {amount} from {sender}, your purchase is unlocked — usually within a few hours. We'll email {email}, so you can close the app.")
               .replace('{amount}', formatNaira(btReq.amount_kobo))
               .replace('{sender}', btReq.sender_name || t('bt_you', 'you'))
               .replace('{email}', btReq.email)}

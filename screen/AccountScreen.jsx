@@ -292,7 +292,7 @@ export default function AccountScreen({ navigation }) {
         {/* ── Action buttons ── */}
         {PREMIUM_ENABLED && !isExpired && !isAll && (
           <ActionBtn gradient={['#7C3AED','#5B21B6']} iconPath={IC.upgrade}
-            label={t('account_go_premium', 'Go Premium')} sub={t('account_premium_sub', 'No ads · Prayer Bulletin · {price}').replace('{price}', premiumPrice)}
+            label={t('account_go_premium', 'Go Premium')} sub={t('account_premium_sub', 'Remove all ads · {price}').replace('{price}', premiumPrice)}
             shadowColor="#7C3AED" onPress={() => navigation.navigate('PaymentScreen')} />
         )}
         {PREMIUM_ENABLED && isSubscribed && (isExpired || daysLeft <= 30) && (
@@ -308,7 +308,7 @@ export default function AccountScreen({ navigation }) {
         )}
         {PREMIUM_ENABLED && !isSubscribed && (
           <ActionBtn gradient={['#7C3AED','#5B21B6']} iconPath={IC.star}
-            label={t('account_go_premium', 'Go Premium')} sub={t('account_premium_sub', 'No ads · Prayer Bulletin · {price}').replace('{price}', premiumPrice)}
+            label={t('account_go_premium', 'Go Premium')} sub={t('account_premium_sub', 'Remove all ads · {price}').replace('{price}', premiumPrice)}
             shadowColor={BLUE} onPress={() => navigation.navigate('PaymentScreen')} />
         )}
 

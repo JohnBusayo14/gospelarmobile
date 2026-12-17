@@ -52,13 +52,14 @@ export default function BookPaywallScreen({ route, navigation }) {
     return null;
   }
 
-  // Premium books are part of the single Premium plan (no per-book SKU in the
-  // app any more): one price, also removes ads. After paying, PaymentScreen
-  // drops the user straight into this book.
-  const price = plans?.all?.price_kobo || 100000;
+  // Each book is bought on its own, at its own price (backend plan
+  // book_<id>). Premium only removes ads. After paying, PaymentScreen drops
+  // the user straight into this book.
+  const price = plans?.[`book_${book.id}`]?.price_kobo || book.pricing?.price_kobo || 50000;
 
   const handleSubscribe = () => {
     navigation.navigate('PaymentScreen', {
+      bookId: book.id,
       returnTo: { name: book.route, params: book.routeParams },
     });
   };
@@ -71,8 +72,8 @@ export default function BookPaywallScreen({ route, navigation }) {
       navigation.replace(book.route, book.routeParams);
     } else {
       Alert.alert(
-        t('paywall_not_found_title', 'Subscription not found'),
-        t('paywall_not_found_msg', "We couldn't find a {book} subscription on this account. Tap Subscribe to start a new one.").replace('{book}', book.title),
+        t('paywall_not_found_title', 'Purchase not found'),
+        t('paywall_not_found_msg', "We couldn't find a purchase of {book} on this account. Tap Buy to get it.").replace('{book}', book.title),
       );
     }
   };
@@ -105,7 +106,7 @@ export default function BookPaywallScreen({ route, navigation }) {
             <View style={s.heroInner}>
               <View style={s.lockPill}>
                 <ICONS.Lock color="#fff" size={12} sw={2.4} />
-                <Text style={s.lockPillTxt}>{t('paywall_included_premium', 'Included with Premium')}</Text>
+                <Text style={s.lockPillTxt}>{t('paywall_sold_separately', 'Sold on its own')}</Text>
               </View>
               <Text style={s.heroTitle} numberOfLines={2}>{book.title}</Text>
               <Text style={s.heroSub} numberOfLines={1}>{book.subtitle}</Text>
@@ -147,7 +148,7 @@ export default function BookPaywallScreen({ route, navigation }) {
               ))}
               <View style={[s.previewFooter, { borderTopColor: tk.border }]}>
                 <Text style={[s.previewFooterTxt, { color: tk.textMuted }]}>
-                  {t('paywall_unlock_premium', 'Go Premium to unlock every day — and remove all ads.')}
+                  {t('paywall_unlock_book', 'Buy this book to unlock everything inside.')}
                 </Text>
               </View>
             </View>
@@ -159,7 +160,7 @@ export default function BookPaywallScreen({ route, navigation }) {
           <View style={[s.trustRow, { backgroundColor: tk.surface, borderColor: tk.border }]}>
             <View style={s.trustItem}>
               <ICONS.Book color={tk.textPrimary} size={18} sw={2.25} />
-              <Text style={[s.trustTxt, { color: tk.textPrimary }]}>{t('paywall_no_ads', 'No ads')}</Text>
+              <Text style={[s.trustTxt, { color: tk.textPrimary }]}>{t('paywall_year_access', '1 year access')}</Text>
             </View>
             <View style={[s.trustDivider, { backgroundColor: tk.border }]} />
             <View style={s.trustItem}>
@@ -175,10 +176,10 @@ export default function BookPaywallScreen({ route, navigation }) {
         </View>
 
         {/* RECHECK LINK */}
-        {!isSubscribed && (
+        {(
           <TouchableOpacity onPress={handleRecheck} activeOpacity={0.75} style={s.recheckBtn}>
             <Text style={[s.recheckTxt, { color: tk.textMuted }]}>
-              {t('paywall_already_subscribed', 'Already subscribed? Refresh status')}
+              {t('paywall_already_subscribed', 'Already bought it? Refresh status')}
             </Text>
           </TouchableOpacity>
         )}
@@ -187,12 +188,12 @@ export default function BookPaywallScreen({ route, navigation }) {
       {/* STICKY CTA */}
       <View style={[s.ctaWrap, { backgroundColor: tk.bg, borderTopColor: tk.border }]}>
         <View style={s.ctaPrice}>
-          <Text style={[s.ctaPriceLabel, { color: tk.textMuted }]}>{t('paywall_premium_label', 'PREMIUM')}</Text>
+          <Text style={[s.ctaPriceLabel, { color: tk.textMuted }]}>{t('paywall_price_label', 'PRICE')}</Text>
           <Text style={[s.ctaPriceTxt,   { color: tk.textPrimary }]}>{fmtNaira(price)}</Text>
         </View>
         <TouchableOpacity onPress={handleSubscribe} activeOpacity={0.85}
           style={[s.cta, { backgroundColor: book.accent }]}>
-          <Text style={s.ctaTxt}>{t('paywall_go_premium', 'Go Premium')}</Text>
+          <Text style={s.ctaTxt}>{t('paywall_buy', 'Buy now')}</Text>
           <ICONS.ArrowLeft color="#fff" size={18} sw={2.4} style={{ transform: [{ rotate: '180deg' }] }} />
         </TouchableOpacity>
       </View>
